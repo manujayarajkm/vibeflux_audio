@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item android:id="@+id/nav_current" android:icon="@android:drawable/ic_media_play" android:title="Current Track" />
+        <item android:id="@+id/nav_all_songs" android:icon="@drawable/ic_default_album_art" android:title="All Songs" />
+        <item android:id="@+id/nav_albums" android:icon="@drawable/ic_default_album_art" android:title="Albums" />
+        <item android:id="@+id/nav_artists" android:icon="@android:drawable/ic_menu_myplaces" android:title="Artists" />
+        <item android:id="@+id/nav_genres" android:icon="@android:drawable/ic_menu_compass" android:title="Genres" />
+        <item android:id="@+id/nav_playlists" android:icon="@android:drawable/ic_menu_slideshow" android:title="Playlists" />
+        <item android:id="@+id/nav_folders" android:icon="@android:drawable/ic_menu_sort_by_size" android:title="Folders" />
+    </group>
+</menu>

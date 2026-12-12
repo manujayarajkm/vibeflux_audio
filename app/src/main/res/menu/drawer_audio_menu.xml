@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Standalone: Now Playing -->
+    <item
+        android:id="@+id/nav_current"
+        android:icon="@drawable/ic_nav_now_playing"
+        android:title="Now Playing" />
+
+    <!-- Library Group: checkable single selection -->
+    <group
+        android:id="@+id/group_library"
+        android:checkableBehavior="single">
+
+        <item
+            android:id="@+id/nav_all_songs"
+            android:icon="@drawable/ic_nav_all_songs"
+            android:title="All Songs" />
+
+        <item
+            android:id="@+id/nav_albums"
+            android:icon="@drawable/ic_nav_albums"
+            android:title="Albums" />
+
+        <item
+            android:id="@+id/nav_artists"
+            android:icon="@drawable/ic_nav_artists"
+            android:title="Artists" />
+
+        <item
+            android:id="@+id/nav_genres"
+            android:icon="@drawable/ic_nav_genres"
+            android:title="Genres" />
+
+        <item
+            android:id="@+id/nav_folders"
+            android:icon="@drawable/ic_nav_folders"
+            android:title="Folders" />
+
+        <item
+            android:id="@+id/nav_playlists"
+            android:icon="@drawable/ic_nav_playlists"
+            android:title="Playlists" />
+
+    </group>
+
+    <!-- Tools & Config (bottom section) -->
+    <group android:id="@+id/group_tools">
+
+        <item
+            android:id="@+id/nav_equalizer"
+            android:icon="@drawable/ic_nav_equalizer"
+            android:title="Equalizer (EQ)" />
+
+        <item
+            android:id="@+id/nav_settings"
+            android:icon="@drawable/ic_nav_settings"
+            android:title="Settings" />
+
+    </group>
+
+</menu>

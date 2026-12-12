@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.navigation.NavigationView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/navigationView"
+    android:layout_width="280dp"
+    android:layout_height="match_parent"
+    android:layout_gravity="start"
+    android:background="?attr/colorSurfaceContainerHigh"
+    android:fitsSystemWindows="true"
+    app:headerLayout="@layout/nav_header_audio"
+    app:itemIconTint="?attr/colorPrimary"
+    app:itemTextColor="?android:attr/textColorPrimary"
+    app:menu="@menu/drawer_audio_menu" />

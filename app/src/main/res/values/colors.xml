@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_cyan">#0097A7</color>
+    <color name="accent_cyan_dim">#1F0097A7</color>
+    <color name="accent_cyan_glow">#400097A7</color>
+    <color name="accent_purple">#7C4DFF</color>
+    <color name="accent_purple_dim">#1F7C4DFF</color>
+    <color name="accent_red">#E53935</color>
+    <color name="accent_red_dim">#24E53935</color>
+
+    <color name="bg_canvas">#F4F7FB</color>
+    <color name="glass_card_bg">#D9FFFFFF</color>
+    <color name="glass_card_hover">#FFFFFF</color>
+    <color name="glass_stroke">#15000000</color>
+    <color name="glass_search_bg">#E8EFF6</color>
+    <color name="glass_sheet_bg">#FFFFFF</color>
+    <color name="overlay_scrim">#990F172A</color>
+
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="text_tertiary">#94A3B8</color>
+    <color name="icon_tint_default">#475569</color>
+
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

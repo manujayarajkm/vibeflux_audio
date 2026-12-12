@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Rounded Corner Overlay for Mini-Player Thumbnail -->
+    <style name="ShapeAppearance.VibeFlux.RoundedAlbumArtMini" parent="">
+        <item name="cornerSize">12dp</item>
+    </style>
+
+    <!-- Rounded Corner Overlay for Full Now Playing Screen Thumbnail -->
+    <style name="ShapeAppearance.VibeFlux.RoundedAlbumArt" parent="">
+        <item name="cornerSize">24dp</item>
+    </style>
+
+    <style name="RoundedSquare" parent="">
+        <item name="cornerSize">32dp</item>
+    </style>
+
+</resources>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Top Sonic Pulse Arc (32 deg to 148 deg on r=34 around (54,54)) -->
+    <path
+        android:pathData="M82.83,35.98 A34,34 0 0,0 25.17,35.98"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="38">
+                <item android:offset="0" android:color="#C800E5FF" />
+                <item android:offset="0.5" android:color="#B47C4DFF" />
+                <item android:offset="1" android:color="#C800E5FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bottom Sonic Pulse Arc (212 deg to 328 deg on r=34 around (54,54)) -->
+    <path
+        android:pathData="M25.17,72.02 A34,34 0 0,0 82.83,72.02"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="70"
+                android:endX="84"
+                android:endY="86">
+                <item android:offset="0" android:color="#C87C4DFF" />
+                <item android:offset="0.5" android:color="#B400E5FF" />
+                <item android:offset="1" android:color="#C87C4DFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Batman-inspired Batwing Silhouette with Equalizer Cutouts (evenOdd) -->
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M54.0,40.5 L56.5,40.5 L58.5,33.5 L60.5,41.5 C66.0,44.0 75.5,38.0 86.0,40.5 Q79.0,48.0 75.0,56.5 Q69.5,54.0 64.5,61.0 Q58.5,60.5 54.0,71.5 Q49.5,60.5 43.5,61.0 Q38.5,54.0 33.0,56.5 Q29.0,48.0 22.0,40.5 C32.5,38.0 42.0,44.0 47.5,41.5 L49.5,33.5 L51.5,40.5 Z M45.55,50.8 A1.05,1.05 0 0,1 47.65,50.8 L47.65,54.2 A1.05,1.05 0 0,1 45.55,54.2 Z M49.25,48.8 A1.05,1.05 0 0,1 51.35,48.8 L51.35,56.2 A1.05,1.05 0 0,1 49.25,56.2 Z M52.95,46.8 A1.05,1.05 0 0,1 55.05,46.8 L55.05,58.2 A1.05,1.05 0 0,1 52.95,58.2 Z M56.65,48.8 A1.05,1.05 0 0,1 58.75,48.8 L58.75,56.2 A1.05,1.05 0 0,1 56.65,56.2 Z M60.35,50.8 A1.05,1.05 0 0,1 62.45,50.8 L62.45,54.2 A1.05,1.05 0 0,1 60.35,54.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="22"
+                android:startY="34"
+                android:endX="86"
+                android:endY="71">
+                <item android:offset="0" android:color="#FF00E5FF" />
+                <item android:offset="0.5" android:color="#FF2998FF" />
+                <item android:offset="1" android:color="#FF7C4DFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
