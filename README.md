@@ -14,19 +14,6 @@ A lightweight, offline-first Android local audio player built with Kotlin, Mater
 - **AudioFX Equalizer & Track Actions**: Multi-band equalizer with presets, Bass Boost, and Virtualizer (`VibeFluxMediaService`), plus online cover art search, track sharing, set-as-ringtone, and device file deletion.
 - **Compact Footprint**: Targets Android 13+ (`minSdk = 33`) using native hardware/`MediaCodec` audio decoders with R8 minification and resource shrinking.
 
-## Screenshots
-
-> No screenshots are currently checked into the repository (and no Android device/emulator was attached when updating this README).  
-> Once you run the app on a device or emulator, you can capture and add screenshots under `docs/screenshots/`:
->
-> ```bash
-> mkdir -p docs/screenshots
-> adb exec-out screencap -p > docs/screenshots/home.png
-> adb exec-out screencap -p > docs/screenshots/player.png
-> adb exec-out screencap -p > docs/screenshots/equalizer.png
-> ```
->
-> Then embed them here with standard Markdown (`![Home](docs/screenshots/home.png)`).
 
 ## Tech Stack
 
