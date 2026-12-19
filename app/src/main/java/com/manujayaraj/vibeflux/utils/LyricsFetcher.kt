@@ -1,21 +1,28 @@
 package com.manujayaraj.vibeflux.utils
 
 import android.content.Context
-import android.util.Log
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
+import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.regex.Pattern
+import kotlin.coroutines.coroutineContext
 
 data class LyricLine(
     val timestampMs: Long,
@@ -39,10 +46,28 @@ object LyricsFetcher {
     private const val TAG = "VibeFluxLyrics"
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .writeTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    private val activeCall = AtomicReference<Call?>(null)
+
+    fun cancelInFlight() {
+        activeCall.getAndSet(null)?.cancel()
+    }
+
+    private fun executeTrackedCall(request: Request): Response {
+        val call = client.newCall(request)
+        activeCall.getAndSet(call)?.cancel()
+        return try {
+            call.execute()
+        } finally {
+            activeCall.compareAndSet(call, null)
+        }
+    }
 
     private val lrcPattern = Pattern.compile("\\[(\\d{1,2}):(\\d{2})(?:[\\.:](\\d{2,3}))?\\](.*)")
 
@@ -57,17 +82,31 @@ object LyricsFetcher {
         }
     }
 
-    suspend fun fetchLyricsWithStatus(context: Context, trackTitle: String, artistName: String): LyricsResponse = withContext(Dispatchers.IO) {
+    suspend fun fetchLyricsWithStatus(
+        context: Context,
+        trackTitle: String,
+        artistName: String,
+        trackUri: Uri? = null
+    ): LyricsResponse = withContext(Dispatchers.IO) {
+        cancelInFlight()
         val (parsedArtist, parsedTitle) = sanitizeTrackAndArtist(trackTitle, artistName)
 
         Log.d(TAG, "Fetching lyrics for Title: '$parsedTitle', Artist: '$parsedArtist'")
+
+        // 0. Check Embedded Audio Tags (USLT / LYRICS) first
+        if (trackUri != null) {
+            extractEmbeddedLyrics(context, trackUri)?.let { embedded ->
+                Log.d(TAG, "Found embedded lyrics in audio tags")
+                return@withContext LyricsResponse.Success(embedded)
+            }
+        }
 
         // 1. Check Local Cache First (Instant Load even with no internet)
         readFromCache(context, parsedTitle, parsedArtist)?.let {
             Log.d(TAG, "Found in Local Cache (parsed)")
             return@withContext LyricsResponse.Success(it)
         }
-        if (parsedTitle != trackTitle.trim()) {
+        if (parsedTitle != trackTitle.trim() || parsedArtist != artistName.trim()) {
             readFromCache(context, trackTitle.trim(), artistName.trim())?.let {
                 Log.d(TAG, "Found in Local Cache (raw)")
                 return@withContext LyricsResponse.Success(it)
@@ -81,25 +120,34 @@ object LyricsFetcher {
         }
 
         // 3. Search Internet Providers
+        coroutineContext.ensureActive()
         var result = fetchFromLrclibGet(parsedTitle, parsedArtist)
 
         if (result == null) {
+            coroutineContext.ensureActive()
             val query = if (parsedArtist.isNotBlank()) "$parsedTitle $parsedArtist" else parsedTitle
             result = fetchFromLrclibSearch(query)
         }
 
-        if (result == null) result = fetchFromNetease(parsedTitle, parsedArtist)
+        if (result == null) {
+            coroutineContext.ensureActive()
+            result = fetchFromNetease(parsedTitle, parsedArtist)
+        }
 
-        if (result == null) result = fetchFromLyricsOvh(parsedTitle, parsedArtist)
+        if (result == null) {
+            coroutineContext.ensureActive()
+            result = fetchFromLyricsOvh(parsedTitle, parsedArtist)
+        }
 
         if (result == null && parsedArtist.isNotBlank()) {
+            coroutineContext.ensureActive()
             result = fetchFromLrclibSearch(parsedTitle)
         }
 
         // 4. If found, download/persist to local cache for offline serving next time
         if (result != null) {
             saveToCache(context, parsedTitle, parsedArtist, result)
-            if (parsedTitle != trackTitle.trim()) {
+            if (parsedTitle != trackTitle.trim() || parsedArtist != artistName.trim()) {
                 saveToCache(context, trackTitle.trim(), artistName.trim(), result)
             }
             return@withContext LyricsResponse.Success(result)
@@ -150,6 +198,8 @@ object LyricsFetcher {
                 }
             }
 
+            if (syncedLyrics.isEmpty() && plainLyrics.isNullOrBlank()) return null
+
             return LyricsResult(syncedLyrics, plainLyrics, source)
         } catch (e: Exception) {
             Log.e(TAG, "Cache read error: ${e.message}")
@@ -191,7 +241,7 @@ object LyricsFetcher {
         val request = Request.Builder().url(urlBuilder.build()).header("User-Agent", "VibeFlux/1.0").build()
 
         return try {
-            client.newCall(request).execute().use { response ->
+            executeTrackedCall(request).use { response ->
                 if (!response.isSuccessful) return null
                 val json = JSONObject(response.body?.string() ?: return null)
                 val synced = json.optString("syncedLyrics", "")
@@ -215,7 +265,7 @@ object LyricsFetcher {
         val request = Request.Builder().url(url).header("User-Agent", "VibeFlux/1.0").build()
 
         return try {
-            client.newCall(request).execute().use { response ->
+            executeTrackedCall(request).use { response ->
                 if (!response.isSuccessful) return null
                 val arr = JSONArray(response.body?.string() ?: return null)
                 if (arr.length() == 0) return null
@@ -248,7 +298,7 @@ object LyricsFetcher {
                 .build()
 
             var songId = -1L
-            client.newCall(searchReq).execute().use { res ->
+            executeTrackedCall(searchReq).use { res ->
                 if (!res.isSuccessful) return null
                 val json = JSONObject(res.body?.string() ?: return null)
                 val songs = json.optJSONObject("result")?.optJSONArray("songs")
@@ -262,7 +312,7 @@ object LyricsFetcher {
             val lyricUrl = "https://music.163.com/api/song/lyric?os=pc&id=$songId&lv=-1&kv=-1&tv=-1"
             val lyricReq = Request.Builder().url(lyricUrl).header("Referer", "https://music.163.com/").build()
 
-            client.newCall(lyricReq).execute().use { res ->
+            executeTrackedCall(lyricReq).use { res ->
                 if (!res.isSuccessful) return null
                 val json = JSONObject(res.body?.string() ?: return null)
                 val lrcText = json.optJSONObject("lrc")?.optString("lyric", "").orEmpty()
@@ -287,7 +337,7 @@ object LyricsFetcher {
         val request = Request.Builder().url(url).header("User-Agent", "VibeFlux/1.0").build()
 
         return try {
-            client.newCall(request).execute().use { response ->
+            executeTrackedCall(request).use { response ->
                 if (!response.isSuccessful) return null
                 val json = JSONObject(response.body?.string() ?: return null)
                 val lyrics = json.optString("lyrics", "").trim()
@@ -344,5 +394,118 @@ object LyricsFetcher {
             .trim()
 
         return Pair(artist, title)
+    }
+
+    // ==========================================
+    // EMBEDDED AUDIO TAGS (USLT / LYRICS)
+    // ==========================================
+    fun extractEmbeddedLyrics(context: Context, uri: Uri): LyricsResult? {
+        return try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val maxRead = 262_144
+                val buffer = ByteArray(maxRead)
+                var total = 0
+                while (total < maxRead) {
+                    val r = input.read(buffer, total, maxRead - total)
+                    if (r <= 0) break
+                    total += r
+                }
+                buffer.copyOf(total)
+            } ?: return null
+
+            val rawText = parseId3v2Uslt(bytes) ?: parseVorbisLyricsTag(bytes) ?: return null
+            val trimmed = rawText.trim()
+            if (trimmed.isEmpty()) return null
+
+            val synced = parseLrc(trimmed)
+            if (synced.isNotEmpty()) {
+                LyricsResult(synced, trimmed, "Embedded")
+            } else {
+                LyricsResult(emptyList(), trimmed, "Embedded")
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseId3v2Uslt(data: ByteArray): String? {
+        if (data.size < 10) return null
+        if (data[0] != 'I'.code.toByte() || data[1] != 'D'.code.toByte() || data[2] != '3'.code.toByte()) {
+            return null
+        }
+        val majorVersion = data[3].toInt() and 0xFF
+        val tagSize = ((data[6].toInt() and 0x7F) shl 21) or
+            ((data[7].toInt() and 0x7F) shl 14) or
+            ((data[8].toInt() and 0x7F) shl 7) or
+            (data[9].toInt() and 0x7F)
+        val limit = (10 + tagSize).coerceAtMost(data.size)
+        var pos = 10
+
+        while (pos + 10 <= limit) {
+            val frameId = String(data, pos, 4, Charsets.ISO_8859_1)
+            if (frameId[0] == '\u0000') break
+            val frameSize = if (majorVersion >= 4) {
+                ((data[pos + 4].toInt() and 0x7F) shl 21) or
+                    ((data[pos + 5].toInt() and 0x7F) shl 14) or
+                    ((data[pos + 6].toInt() and 0x7F) shl 7) or
+                    (data[pos + 7].toInt() and 0x7F)
+            } else {
+                ((data[pos + 4].toInt() and 0xFF) shl 24) or
+                    ((data[pos + 5].toInt() and 0xFF) shl 16) or
+                    ((data[pos + 6].toInt() and 0xFF) shl 8) or
+                    (data[pos + 7].toInt() and 0xFF)
+            }
+            pos += 10
+            if (frameSize <= 0 || pos + frameSize > limit) break
+
+            if (frameId == "USLT" && frameSize > 4) {
+                val encoding = data[pos].toInt() and 0xFF
+                val charset: Charset = when (encoding) {
+                    1 -> Charsets.UTF_16
+                    2 -> Charsets.UTF_16BE
+                    3 -> Charsets.UTF_8
+                    else -> Charsets.ISO_8859_1
+                }
+                // Skip 1 byte encoding + 3 bytes language, then skip content descriptor up to null terminator
+                var textStart = pos + 4
+                val frameEnd = pos + frameSize
+                if (encoding == 1 || encoding == 2) {
+                    while (textStart + 1 < frameEnd && !(data[textStart] == 0.toByte() && data[textStart + 1] == 0.toByte())) {
+                        textStart += 2
+                    }
+                    textStart = (textStart + 2).coerceAtMost(frameEnd)
+                } else {
+                    while (textStart < frameEnd && data[textStart] != 0.toByte()) {
+                        textStart++
+                    }
+                    textStart = (textStart + 1).coerceAtMost(frameEnd)
+                }
+                if (textStart < frameEnd) {
+                    return String(data, textStart, frameEnd - textStart, charset)
+                }
+            }
+            pos += frameSize
+        }
+        return null
+    }
+
+    private fun parseVorbisLyricsTag(data: ByteArray): String? {
+        val markers = listOf("LYRICS=", "UNSYNCEDLYRICS=")
+        val text = String(data, Charsets.UTF_8)
+        for (marker in markers) {
+            val idx = text.indexOf(marker, ignoreCase = true)
+            if (idx >= 4) {
+                // Vorbis comment length (4-byte little-endian) sits immediately before marker
+                val len = (data[idx - 4].toInt() and 0xFF) or
+                    ((data[idx - 3].toInt() and 0xFF) shl 8) or
+                    ((data[idx - 2].toInt() and 0xFF) shl 16) or
+                    ((data[idx - 1].toInt() and 0xFF) shl 24)
+                if (len in (marker.length + 1)..65_536 && idx + len <= data.size) {
+                    val fullTag = String(data, idx, len, Charsets.UTF_8)
+                    return fullTag.substringAfter('=')
+                }
+            }
+        }
+        return null
     }
 }

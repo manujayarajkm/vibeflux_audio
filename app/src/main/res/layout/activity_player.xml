@@ -5,114 +5,189 @@
     android:id="@+id/playerRootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_canvas">
+    android:background="@drawable/bg_obsidian_backdrop">
 
-    <!-- Ambient Artwork Blur Layer — fills entire background -->
+    <!-- Subtle Blurred Album-Art Layer -->
     <ImageView
         android:id="@+id/imgBlurredBackground"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.22"
+        android:alpha="0.18"
         android:scaleType="centerCrop" />
 
-    <!-- Dark vignette glass tint -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#A8000000" />
-
-    <!-- Top Bar -->
-    <RelativeLayout
+    <!-- Top Bar: VIBEFLUX AUDIO on left, 48dp outlined Minimize / Menu on right -->
+    <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
-        android:layout_marginTop="8dp"
-        android:paddingHorizontal="16dp">
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp">
 
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:letterSpacing="0.1"
+                android:text="VIBEFLUX"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:fontFamily="sans-serif-black"
+                android:letterSpacing="0.1"
+                android:text="AUDIO"
+                android:textColor="@color/accent_cyan"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- Outlined Minimize Button (48dp touch target) -->
         <ImageButton
             android:id="@+id/btnCollapsePlayer"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_circle_glass_btn"
             android:contentDescription="Minimize player"
+            android:padding="12dp"
             android:src="@drawable/ic_chevron_down"
             app:tint="@color/text_primary" />
+    </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerInParent="true"
-            android:letterSpacing="0.18"
-            android:text="NOW PLAYING"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-    </RelativeLayout>
-
-    <!-- Main Content (Weighted Proportional Layout for Tall & Standard Screens) -->
+    <!-- Main Content -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/topBar"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingHorizontal="24dp">
+        android:paddingHorizontal="20dp">
 
-        <!-- Top Spacer above Artwork -->
         <View
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.4" />
+            android:layout_weight="0.25" />
 
-        <!-- Stellio Square Album Artwork -->
+        <!-- Vinyl Disc inside bg_glass_card Container -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <com.google.android.material.card.MaterialCardView
+            <FrameLayout
                 android:id="@+id/cardAlbumArt"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                app:cardBackgroundColor="#1AFFFFFF"
-                app:cardCornerRadius="26dp"
-                app:cardElevation="22dp"
-                app:strokeColor="@color/glass_stroke"
-                app:strokeWidth="1dp"
+                android:background="@drawable/bg_glass_card"
+                android:padding="16dp"
                 app:layout_constraintDimensionRatio="H,1:1"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintWidth_percent="0.68">
+                app:layout_constraintWidth_percent="0.64">
 
-                <com.google.android.material.imageview.ShapeableImageView
-                    android:id="@+id/imgFullAlbumArt"
+                <FrameLayout
+                    android:id="@+id/vinylDiscContainer"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/ic_default_album_art"
-                    app:shapeAppearanceOverlay="@style/RoundedSquare" />
+                    android:layout_height="match_parent">
 
-            </com.google.android.material.card.MaterialCardView>
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/imgFullAlbumArt"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:padding="2dp"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_default_album_art"
+                        app:shapeAppearanceOverlay="@style/CircleShape"
+                        app:strokeColor="#CC080B12"
+                        app:strokeWidth="4dp" />
 
+                    <!-- Center Spindle Dot (20dp circle) -->
+                    <View
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_spindle_dot" />
+                </FrameLayout>
+            </FrameLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <!-- Small spacing between Artwork and Metadata -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="14dp" />
+            android:layout_height="12dp" />
 
-        <!-- Track Metadata (Centered and Aligned) -->
+        <!-- Sleek bg_glass_card Container Housing WaveformSeekBar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_glass_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="6dp"
+            android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/tvCurrentTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="00:00"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <com.manujayaraj.vibeflux.ui.WaveformSeekBar
+                android:id="@+id/waveformSeekBar"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="10dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/tvTotalDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="00:00"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <ImageButton
+                android:id="@+id/btnFavoriteTrack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Favorite"
+                android:padding="12dp"
+                android:src="@drawable/ic_favorite_border"
+                app:tint="@color/text_primary" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="12dp" />
+
+        <!-- Track Metadata & Live Quality Pill -->
         <LinearLayout
             android:id="@+id/layoutMetaRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingHorizontal="12dp">
+            android:paddingHorizontal="8dp">
 
             <TextView
                 android:id="@+id/tvFullTrackTitle"
@@ -124,80 +199,44 @@
                 android:marqueeRepeatLimit="marquee_forever"
                 android:singleLine="true"
                 android:textColor="@color/text_primary"
-                android:textSize="22sp"
+                android:textSize="20sp"
                 tools:text="Song Title" />
 
             <TextView
                 android:id="@+id/tvFullTrackArtist"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:gravity="center"
-                android:letterSpacing="0.03"
+                android:letterSpacing="0.02"
                 android:maxLines="1"
-                android:textColor="@color/accent_cyan"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 tools:text="Artist • Album" />
 
-        </LinearLayout>
-
-        <!-- Flexible Spacer between Metadata and Waveform -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.9" />
-
-        <!-- Waveform Row: Elapsed + Waveform + Duration + 3-dot -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
             <TextView
-                android:id="@+id/tvCurrentTime"
+                android:id="@+id/tvQualityBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="00:00"
-                android:textColor="#B3FFFFFF"
-                android:textSize="12sp" />
-
-            <com.manujayaraj.vibeflux.ui.WaveformSeekBar
-                android:id="@+id/waveformSeekBar"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_marginHorizontal="10dp"
-                android:layout_weight="1" />
-
-            <TextView
-                android:id="@+id/tvTotalDuration"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="00:00"
-                android:textColor="#80FFFFFF"
-                android:textSize="12sp" />
-
-            <ImageButton
-                android:id="@+id/btnPlayerMenu"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginStart="10dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Options"
-                android:src="@drawable/ic_more_vert_modern"
-                app:tint="#B3FFFFFF" />
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_quality_pill"
+                android:fontFamily="sans-serif-bold"
+                android:letterSpacing="0.06"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:text="AUDIO • HI-FI"
+                android:textColor="@color/accent_cyan"
+                android:textSize="11sp"
+                tools:text="FLAC • 96.0kHz" />
         </LinearLayout>
 
-        <!-- Flexible Spacer between Waveform and Controls (Holds relative HUD feedback badge directly above controls!) -->
+        <!-- Flexible Spacer + HUD Feedback Pill -->
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.8">
+            android:layout_weight="0.45">
 
-            <!-- Modern Glass HUD Feedback Pill Badge (Positioned relative to controls) -->
             <LinearLayout
                 android:id="@+id/hudFeedbackBadge"
                 android:layout_width="wrap_content"
@@ -228,102 +267,201 @@
                     android:fontFamily="sans-serif-medium"
                     android:letterSpacing="0.02"
                     android:text="Shuffle turned on"
-                    android:textColor="#FFFFFF"
+                    android:textColor="@color/text_primary"
                     android:textSize="13sp" />
             </LinearLayout>
-
         </RelativeLayout>
 
-        <!-- Playback Controls -->
+        <!-- Transport Row: Shuffle, Prev, bg_play_gold 64dp FAB, Next, Repeat -->
         <LinearLayout
             android:id="@+id/layoutPlaybackControls"
             android:layout_width="match_parent"
-            android:layout_height="80dp"
+            android:layout_height="76dp"
             android:gravity="center"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/btnShuffle"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_circle_glass_btn"
                 android:contentDescription="Shuffle"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_shuffle"
-                app:tint="#FFFFFF" />
+                app:tint="@color/text_primary" />
 
             <ImageButton
                 android:id="@+id/btnFullPrevious"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
                 android:layout_marginStart="10dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Previous"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:src="@android:drawable/ic_media_previous"
-                app:tint="#FFFFFF" />
+                app:tint="@color/text_primary" />
 
-            <!-- Vibrant FAB — dynamically tinted by Stellio engine -->
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
+            <ImageButton
                 android:id="@+id/fabPlayPause"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="18dp"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginHorizontal="16dp"
+                android:background="@drawable/bg_play_gold"
                 android:contentDescription="Play/Pause"
+                android:elevation="10dp"
+                android:padding="16dp"
+                android:scaleType="fitCenter"
                 android:src="@android:drawable/ic_media_pause"
-                app:backgroundTint="@color/accent_cyan"
-                app:elevation="12dp"
-                app:fabCustomSize="68dp"
-                app:maxImageSize="32dp"
-                app:tint="#000000" />
+                app:tint="@color/bg_obsidian" />
 
             <ImageButton
                 android:id="@+id/btnFullNext"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
                 android:layout_marginEnd="10dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Next"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:src="@android:drawable/ic_media_next"
-                app:tint="#FFFFFF" />
+                app:tint="@color/text_primary" />
 
             <ImageButton
                 android:id="@+id/btnRepeat"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_circle_glass_btn"
                 android:contentDescription="Repeat"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_repeat"
-                app:tint="#FFFFFF" />
-
+                app:tint="@color/text_primary" />
         </LinearLayout>
 
-        <!-- Bottom Spacer to keep controls comfortably above the Android navigation bar -->
+        <!-- Bottom Glass Utility Row: Lyrics, Queue, EQ Pill, Sleep Timer, Speed -->
+        <LinearLayout
+            android:id="@+id/layoutBottomGlassRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_glass_card"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp">
+
+            <TextView
+                android:id="@+id/btnBottomLyrics"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="Lyrics"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnBottomQueue"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="Queue"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnBottomEq"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginHorizontal="4dp"
+                android:background="@drawable/bg_quality_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-bold"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="EQ"
+                android:textColor="@color/accent_gold"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnBottomSleep"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="Sleep"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnBottomSpeed"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="1.0x"
+                android:textColor="@color/accent_cyan"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/btnBottomMore"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="More options"
+                android:padding="12dp"
+                android:src="@drawable/ic_more_vert_modern"
+                app:tint="@color/text_secondary" />
+        </LinearLayout>
+
+        <!-- Bottom Spacer for Android Navigation Bar -->
         <View
             android:id="@+id/playerBottomSpacer"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.6" />
-
+            android:layout_height="12dp" />
     </LinearLayout>
 
     <!-- Lyrics Overlay -->
-    <FrameLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layoutLyricsOverlayContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#D9000000"
+        android:background="@color/overlay_scrim"
         android:clickable="true"
         android:elevation="40dp"
         android:focusable="true"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="48dp"
         android:translationZ="40dp"
         android:visibility="gone">
 
         <include
             android:id="@+id/includeLyricsOverlay"
-            layout="@layout/layout_lyrics_overlay" />
-    </FrameLayout>
+            layout="@layout/layout_lyrics_overlay"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHeight_max="620dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_max="420dp" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </RelativeLayout>

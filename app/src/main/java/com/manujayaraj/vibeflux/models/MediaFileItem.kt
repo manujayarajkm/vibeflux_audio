@@ -16,5 +16,5 @@ data class MediaFileItem(
     val genre: String = "General",
     val durationMs: Long = 0L,
     val folderPath: String = "",
-    val dateAdded: Long = 0L
+    val dateAddedMs: Long = 0L
 ) : Parcelable

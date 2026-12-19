@@ -3,12 +3,24 @@ package com.manujayaraj.vibeflux.data
 import android.content.Context
 import android.net.Uri
 import com.manujayaraj.vibeflux.models.MediaFileItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class TrackCacheRepository(private val context: Context) {
     private val cacheFile = File(context.filesDir, "cached_audio_tracks.json")
+
+    suspend fun getCachedTracksAsync(): List<MediaFileItem> = withContext(Dispatchers.IO) {
+        getCachedTracks()
+    }
+
+    suspend fun saveTracksAsync(tracks: List<MediaFileItem>) = withContext(Dispatchers.IO) {
+        saveTracks(tracks)
+    }
 
     fun getCachedTracks(): List<MediaFileItem> {
         if (!cacheFile.exists()) return emptyList()
@@ -38,7 +50,12 @@ class TrackCacheRepository(private val context: Context) {
                             genre = obj.optString("genre", "General"),
                             durationMs = obj.optLong("durationMs", 0L),
                             folderPath = obj.optString("folderPath", ""),
-                            dateAdded = obj.optLong("dateAdded", 0L)
+                            dateAddedMs = if (obj.has("dateAddedMs")) {
+                                obj.optLong("dateAddedMs", 0L)
+                            } else {
+                                val legacySec = obj.optLong("dateAdded", 0L)
+                                if (legacySec > 0L) legacySec * 1000L else 0L
+                            }
                         )
                     )
                 }
@@ -67,14 +84,32 @@ class TrackCacheRepository(private val context: Context) {
                         put("genre", t.genre)
                         put("durationMs", t.durationMs)
                         put("folderPath", t.folderPath)
-                        put("dateAdded", t.dateAdded)
+                        put("dateAddedMs", t.dateAddedMs)
                     }
                     jsonArray.put(obj)
                 }
             }
-            cacheFile.writeText(jsonArray.toString())
+            writeAtomic(cacheFile, jsonArray.toString())
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    private fun writeAtomic(target: File, content: String) {
+        val tempFile = File(target.parentFile, "${target.name}.tmp")
+        tempFile.writeText(content)
+        try {
+            Files.move(
+                tempFile.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: Exception) {
+            if (!tempFile.renameTo(target)) {
+                target.writeText(content)
+                tempFile.delete()
+            }
         }
     }
 }

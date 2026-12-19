@@ -1,11 +1,11 @@
 package com.manujayaraj.vibeflux.ui
 
+import android.app.Dialog
 import android.content.Context
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -19,6 +19,30 @@ import com.manujayaraj.vibeflux.R
 import com.manujayaraj.vibeflux.data.Playlist
 import com.manujayaraj.vibeflux.data.PlaylistRepository
 import com.manujayaraj.vibeflux.models.MediaFileItem
+
+fun Dialog.applyGlassSizing(widthPercent: Float = 0.86f, maxWidthDp: Int = 360) {
+    window?.apply {
+        setBackgroundDrawableResource(android.R.color.transparent)
+        val dm = context.resources.displayMetrics
+        val maxPx = (maxWidthDp * dm.density).toInt()
+        val targetWidth = minOf((dm.widthPixels * widthPercent).toInt(), maxPx)
+        setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        setDimAmount(0.65f)
+    }
+}
+
+fun BottomSheetDialog.applyGlassSheetSizing(maxWidthDp: Int = 480) {
+    window?.apply {
+        addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        setDimAmount(0.65f)
+    }
+    findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+        sheet.setBackgroundResource(R.drawable.bg_glass_sheet)
+        val dm = context.resources.displayMetrics
+        behavior.maxWidth = (maxWidthDp * dm.density).toInt()
+    }
+}
 
 object TrackActionHelper {
 
@@ -71,6 +95,7 @@ object TrackActionHelper {
 
         reloadPlaylists()
         bottomSheet.show()
+        bottomSheet.applyGlassSheetSizing()
     }
 
     /**
@@ -103,6 +128,7 @@ object TrackActionHelper {
         }
 
         bottomSheet.show()
+        bottomSheet.applyGlassSheetSizing()
     }
 
     fun showConfirmDeleteDialog(
@@ -115,8 +141,6 @@ object TrackActionHelper {
         val dialog = AlertDialog.Builder(context)
             .setView(dialogView)
             .create()
-
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         dialogView.findViewById<TextView>(R.id.tvConfirmTitle)?.text = title
         dialogView.findViewById<TextView>(R.id.tvConfirmMessage)?.text = message
@@ -131,6 +155,7 @@ object TrackActionHelper {
         }
 
         dialog.show()
+        dialog.applyGlassSizing()
     }
 
     fun showCreatePlaylistDialog(
@@ -142,8 +167,6 @@ object TrackActionHelper {
         val dialog = AlertDialog.Builder(context)
             .setView(dialogView)
             .create()
-
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         val etPlaylistName = dialogView.findViewById<TextInputEditText>(R.id.etPlaylistName)
         val btnCancel = dialogView.findViewById<MaterialButton>(R.id.btnCancelDialog)
@@ -163,6 +186,7 @@ object TrackActionHelper {
         }
 
         dialog.show()
+        dialog.applyGlassSizing()
     }
 
     fun showRenamePlaylistDialog(
@@ -175,8 +199,6 @@ object TrackActionHelper {
         val dialog = AlertDialog.Builder(context)
             .setView(dialogView)
             .create()
-
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         val etPlaylistName = dialogView.findViewById<TextInputEditText>(R.id.etRenamePlaylistName)
         val btnCancel = dialogView.findViewById<MaterialButton>(R.id.btnCancelRename)
@@ -200,6 +222,7 @@ object TrackActionHelper {
         }
 
         dialog.show()
+        dialog.applyGlassSizing()
     }
 
     class PlaylistSelectionAdapter(

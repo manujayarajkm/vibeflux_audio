@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.manujayaraj.vibeflux.data.MediaFile
 import com.manujayaraj.vibeflux.databinding.BottomSheetMediaContextBinding
@@ -23,6 +24,11 @@ class MediaContextMenuBottomSheet(
 
     private var _binding: BottomSheetMediaContextBinding? = null
     private val binding get() = _binding!!
+
+    override fun onStart() {
+        super.onStart()
+        (dialog as? BottomSheetDialog)?.applyGlassSheetSizing()
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,

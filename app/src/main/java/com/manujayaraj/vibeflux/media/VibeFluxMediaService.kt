@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.Virtualizer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +32,10 @@ import androidx.media3.session.MediaSessionService
 import com.manujayaraj.vibeflux.R
 import com.manujayaraj.vibeflux.data.AudioPreferences
 import com.manujayaraj.vibeflux.ui.PlayerActivity
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import java.lang.ref.WeakReference
 
 @OptIn(UnstableApi::class)
 class VibeFluxMediaService : MediaSessionService() {
@@ -38,8 +45,13 @@ class VibeFluxMediaService : MediaSessionService() {
     private lateinit var audioPrefs: AudioPreferences
     private val fadeHandler = Handler(Looper.getMainLooper())
 
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
+
     override fun onCreate() {
         super.onCreate()
+        activeInstance = WeakReference(this)
 
         audioPrefs = AudioPreferences(this)
 
@@ -76,33 +88,57 @@ class VibeFluxMediaService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
-        // 3. Gapless, Crossfade & Error Logging Listener
+        // 3. Gapless, Fade-in & AudioFX Listener
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (audioPrefs.isCrossfadeEnabled) {
+                if (audioPrefs.isCrossfadeEnabled && !audioPrefs.isGaplessEnabled) {
                     applyFadeIn(exoPlayer, audioPrefs.crossfadeDurationMs)
                 } else {
+                    fadeHandler.removeCallbacksAndMessages(null)
                     exoPlayer.volume = 1.0f
                 }
             }
 
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                attachAudioEffects(audioSessionId)
+            }
+
             override fun onPlayerError(error: PlaybackException) {
-                Log.e("VibeFluxMedia", "Playback error [code=${error.errorCode}]: ${error.message}", error)
+                val msg = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
+                        "Codec unsupported — try a different audio format"
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                    PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+                        "Audio file inaccessible or missing"
+                    else -> "Playback error: ${error.localizedMessage ?: error.errorCodeName}"
+                }
+                Log.e(TAG, msg, error)
+                _playerErrors.tryEmit(msg)
             }
         })
 
+        if (exoPlayer.audioSessionId != C.AUDIO_SESSION_ID_UNSET && exoPlayer.audioSessionId != 0) {
+            attachAudioEffects(exoPlayer.audioSessionId)
+        }
+
         player = exoPlayer
 
-        // 4. Return to Player Intent
+        // 4. Return to Player Intent with AudioHomeActivity back stack
+        val homeIntent = Intent(this, com.manujayaraj.vibeflux.ui.AudioHomeActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
         val sessionIntent = Intent(this, PlayerActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val sessionPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            sessionIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val sessionPendingIntent = androidx.core.app.TaskStackBuilder.create(this).run {
+            addNextIntent(homeIntent)
+            addNextIntent(sessionIntent)
+            getPendingIntent(
+                0,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )!!
+        }
 
         // 5. Build MediaSession
         mediaSession = MediaSession.Builder(this, exoPlayer)
@@ -250,8 +286,103 @@ class VibeFluxMediaService : MediaSessionService() {
         return mediaSession
     }
 
+    private fun attachAudioEffects(audioSessionId: Int) {
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
+        releaseAudioEffects()
+
+        try {
+            equalizer = Equalizer(0, audioSessionId)
+        } catch (e: Exception) {
+            Log.w(TAG, "Equalizer not supported on this device", e)
+            equalizer = null
+        }
+
+        try {
+            bassBoost = BassBoost(0, audioSessionId)
+        } catch (e: Exception) {
+            Log.w(TAG, "BassBoost not supported on this device", e)
+            bassBoost = null
+        }
+
+        try {
+            virtualizer = Virtualizer(0, audioSessionId)
+        } catch (e: Exception) {
+            Log.w(TAG, "Virtualizer not supported on this device", e)
+            virtualizer = null
+        }
+
+        applyAudioEffects()
+    }
+
+    fun applyAudioEffects() {
+        val enabled = audioPrefs.isEqEnabled
+
+        try {
+            equalizer?.let { eq ->
+                eq.enabled = enabled
+                val numBands = eq.numberOfBands.toInt()
+                val range = eq.bandLevelRange
+                val minLevel = range[0].toInt()
+                val maxLevel = range[1].toInt()
+                for (band in 0 until numBands) {
+                    val level = audioPrefs.getEqBandLevel(band).coerceIn(minLevel, maxLevel).toShort()
+                    eq.setBandLevel(band.toShort(), level)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply Equalizer settings", e)
+        }
+
+        try {
+            bassBoost?.let { bb ->
+                val strength = audioPrefs.bassBoostStrength.coerceIn(0, 1000).toShort()
+                bb.enabled = enabled && strength > 0
+                if (bb.strengthSupported) {
+                    bb.setStrength(strength)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply BassBoost settings", e)
+        }
+
+        try {
+            virtualizer?.let { virt ->
+                val strength = audioPrefs.virtualizerStrength.coerceIn(0, 1000).toShort()
+                virt.enabled = enabled && strength > 0
+                if (virt.strengthSupported) {
+                    virt.setStrength(strength)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply Virtualizer settings", e)
+        }
+    }
+
+    private fun releaseAudioEffects() {
+        try {
+            equalizer?.release()
+        } catch (_: Exception) {
+        } finally {
+            equalizer = null
+        }
+        try {
+            bassBoost?.release()
+        } catch (_: Exception) {
+        } finally {
+            bassBoost = null
+        }
+        try {
+            virtualizer?.release()
+        } catch (_: Exception) {
+        } finally {
+            virtualizer = null
+        }
+    }
+
     override fun onDestroy() {
         fadeHandler.removeCallbacksAndMessages(null)
+        releaseAudioEffects()
+        activeInstance = null
         mediaSession?.run {
             player.stop()
             player.release()
@@ -261,7 +392,49 @@ class VibeFluxMediaService : MediaSessionService() {
         super.onDestroy()
     }
 
+    data class EqualizerBandInfo(
+        val bandCount: Int,
+        val centerFreqsHz: IntArray,
+        val minLevelMb: Int,
+        val maxLevelMb: Int
+    )
+
     companion object {
+        private const val TAG = "VibeFluxMediaService"
         private const val CHANNEL_ID = "vibeflux_playback_channel"
+
+        private val _playerErrors = MutableSharedFlow<String>(extraBufferCapacity = 8)
+        val playerErrors: SharedFlow<String> = _playerErrors.asSharedFlow()
+
+        @Volatile
+        private var activeInstance: WeakReference<VibeFluxMediaService>? = null
+
+        fun applyAudioEffectsFromPrefs() {
+            activeInstance?.get()?.applyAudioEffects()
+        }
+
+        fun getEqualizerBandInfo(): EqualizerBandInfo {
+            val eq = activeInstance?.get()?.equalizer
+            if (eq != null) {
+                try {
+                    val count = eq.numberOfBands.toInt().coerceAtMost(5)
+                    val freqs = IntArray(count) { i -> eq.getCenterFreq(i.toShort()) / 1000 }
+                    val range = eq.bandLevelRange
+                    return EqualizerBandInfo(
+                        bandCount = count,
+                        centerFreqsHz = freqs,
+                        minLevelMb = range[0].toInt(),
+                        maxLevelMb = range[1].toInt()
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            return EqualizerBandInfo(
+                bandCount = 5,
+                centerFreqsHz = intArrayOf(60, 230, 910, 3600, 14000),
+                minLevelMb = -1500,
+                maxLevelMb = 1500
+            )
+        }
     }
 }

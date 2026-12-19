@@ -2,22 +2,35 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="Theme.VibeFlux" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Brand Accent (Glowing Cyan for dark mode) -->
-        <item name="colorPrimary">@color/accent_cyan</item>
-        <item name="colorOnPrimary">@color/black</item>
+        <!-- Obsidian Glass Brand Accents -->
+        <item name="colorPrimary">@color/accent_gold</item>
+        <item name="colorOnPrimary">@color/bg_obsidian</item>
+        <item name="colorSecondary">@color/accent_cyan</item>
+        <item name="colorOnSecondary">@color/bg_obsidian</item>
 
-        <!-- Dark Background & Surfaces -->
-        <item name="android:windowBackground">@drawable/bg_ambient</item>
-        <item name="android:statusBarColor">@color/bg_canvas</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">@color/bg_canvas</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- Obsidian Glass Backdrop & System Bars -->
+        <item name="android:windowBackground">@drawable/bg_obsidian_backdrop</item>
+        <item name="android:statusBarColor">@color/bg_obsidian</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
+        <item name="android:navigationBarColor">@color/bg_obsidian</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
-        <item name="colorSurface">@color/bg_canvas</item>
-        <item name="colorSurfaceContainerHigh">#141A22</item>
-        <item name="colorSurfaceContainerHighest">#1C242E</item>
 
+        <item name="colorSurface">@color/bg_obsidian</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceContainerHigh">#141B29</item>
+        <item name="colorSurfaceContainerHighest">@color/badge_bg</item>
+
+        <!-- Global Obsidian Glass Modals & Popups -->
+        <item name="alertDialogTheme">@style/ThemeOverlay.VibeFlux.GlassDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.VibeFlux.GlassDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.VibeFlux.GlassBottomSheet</item>
+        <item name="popupMenuStyle">@style/Widget.VibeFlux.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Widget.VibeFlux.PopupMenu</item>
+        <item name="android:itemTextAppearance">@style/TextAppearance.VibeFlux.PopupMenu</item>
+
+        <!-- Typography -->
         <item name="fontFamily">sans-serif-medium</item>
     </style>
 

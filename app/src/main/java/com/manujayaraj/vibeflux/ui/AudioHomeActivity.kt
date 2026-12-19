@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AlertDialog
@@ -30,7 +31,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.recyclerview.widget.GridLayoutManager
@@ -48,6 +51,7 @@ import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.manujayaraj.vibeflux.R
 import com.manujayaraj.vibeflux.data.AppLaunchManager
+import com.manujayaraj.vibeflux.data.FavoritesRepository
 import com.manujayaraj.vibeflux.data.PlaybackSessionManager
 import com.manujayaraj.vibeflux.data.PlayerMode
 import com.manujayaraj.vibeflux.data.PlaylistRepository
@@ -83,6 +87,11 @@ class AudioHomeActivity : AppCompatActivity() {
     private lateinit var etSearchTracks: EditText
     private lateinit var btnToggleSearch: ImageButton
     private lateinit var btnClearSearch: ImageButton
+    private lateinit var navTabAllTracks: TextView
+    private lateinit var navTabAlbums: TextView
+    private lateinit var navTabPlaylists: TextView
+    private lateinit var navTabFavorites: TextView
+    private lateinit var btnDrawerAddFolder: View
     private lateinit var layoutEmptyState: LinearLayout
     private lateinit var tvEmptyTitle: TextView
     private lateinit var tvEmptySubtitle: TextView
@@ -195,8 +204,20 @@ class AudioHomeActivity : AppCompatActivity() {
         if (permissions.values.all { it }) {
             openFolderLauncher.launch(folderPickerRootUri)
         } else {
-            Toast.makeText(this, "Storage permission required", Toast.LENGTH_SHORT).show()
+            recyclerView.showGlassMessage("Storage permission required")
         }
+    }
+
+    private var pendingDeleteTrackUri: Uri? = null
+    private val deleteTrackLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            onTrackDeletedFromHome(pendingDeleteTrackUri)
+        } else {
+            recyclerView.showGlassMessage("Track deletion cancelled")
+        }
+        pendingDeleteTrackUri = null
     }
 
     private val autoMediaPermissionLauncher = registerForActivityResult(
@@ -219,7 +240,18 @@ class AudioHomeActivity : AppCompatActivity() {
         launchManager = AppLaunchManager(this)
         trackCacheRepo = TrackCacheRepository(this)
         playlistRepo = PlaylistRepository(this)
+        FavoritesRepository.init(this)
         launchManager.lastPlayerMode = PlayerMode.AUDIO
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                FavoritesRepository.favoritesFlow.collect {
+                    if (currentSection == "favorites") {
+                        displayFavorites()
+                    }
+                }
+            }
+        }
 
         // 2. Bind Layout Views
         drawerLayout = findViewById(R.id.drawerLayout)
@@ -250,9 +282,22 @@ class AudioHomeActivity : AppCompatActivity() {
         cardFastScrollThumb = findViewById(R.id.cardFastScrollThumb)
         setupFastScroller()
 
+        navTabAllTracks = findViewById(R.id.navTabAllTracks)
+        navTabAlbums = findViewById(R.id.navTabAlbums)
+        navTabPlaylists = findViewById(R.id.navTabPlaylists)
+        navTabFavorites = findViewById(R.id.navTabFavorites)
+        btnDrawerAddFolder = findViewById(R.id.btnDrawerAddFolder)
+
         setupDrawerNavigation()
+        setupBottomNavBar()
         setupSearchFunctionality()
         initMiniPlayerViews()
+
+        lifecycleScope.launch {
+            com.manujayaraj.vibeflux.media.VibeFluxMediaService.playerErrors.collect { msg ->
+                recyclerView.showGlassMessage(msg)
+            }
+        }
 
         // Modern OnBackPressedDispatcher with debounced in-activity back stack navigation
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -470,7 +515,7 @@ class AudioHomeActivity : AppCompatActivity() {
                 playTrackList(filtered, index)
             },
             onItemLongClick = { track, _ ->
-                TrackActionHelper.showTrackOptionsMenu(this, track, playlistRepo)
+                openTrackActionsSheet(track)
             }
         )
         recyclerView.adapter = mediaListAdapter
@@ -614,6 +659,7 @@ class AudioHomeActivity : AppCompatActivity() {
                             updateEmptyState(false, "", "", showAddFolderButton = false)
                             updateFastScrollThumb()
                         }
+                        updateDrawerTrackCountBadge()
                     }
                 }
 
@@ -683,12 +729,101 @@ class AudioHomeActivity : AppCompatActivity() {
 
                 R.id.nav_equalizer -> showEqualizerDialog()
                 R.id.nav_settings -> showSettingsBottomSheet()
+                R.id.nav_about -> AboutBottomSheet().show(supportFragmentManager, AboutBottomSheet.TAG)
             }
             drawerLayout.closeDrawer(GravityCompat.START)
             true
         }
         // Set All Songs as initially checked
         navigationView.setCheckedItem(R.id.nav_all_songs)
+        updateDrawerTrackCountBadge()
+
+        btnDrawerAddFolder.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            checkPermissionsAndOpenFolder()
+        }
+    }
+
+    private fun updateDrawerTrackCountBadge() {
+        val menuItem = navigationView.menu.findItem(R.id.nav_all_songs) ?: return
+        val density = resources.displayMetrics.density
+        val badge = (menuItem.actionView as? TextView) ?: TextView(this).apply {
+            setBackgroundResource(R.drawable.bg_quality_pill)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.accent_cyan))
+            textSize = 11f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding((8 * density).toInt(), (2 * density).toInt(), (8 * density).toInt(), (2 * density).toInt())
+            gravity = android.view.Gravity.CENTER
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER_VERTICAL
+            )
+            menuItem.actionView = this
+        }
+        badge.text = allScannedTracks.size.toString()
+    }
+
+    private fun setupBottomNavBar() {
+        navTabAllTracks.setOnClickListener {
+            navigationStack.clear()
+            displayAllSongs(addToBackStack = false)
+        }
+        navTabAlbums.setOnClickListener {
+            displayAlbums(addToBackStack = true)
+        }
+        navTabPlaylists.setOnClickListener {
+            displayPlaylists(addToBackStack = true)
+        }
+        navTabFavorites.setOnClickListener {
+            displayFavorites()
+        }
+        updateBottomNavSelection(R.id.navTabAllTracks)
+    }
+
+    private fun updateBottomNavSelection(activeTabId: Int) {
+        val tabs = listOf(navTabAllTracks, navTabAlbums, navTabPlaylists, navTabFavorites)
+        val gold = androidx.core.content.ContextCompat.getColor(this, R.color.accent_gold)
+        val secondary = androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary)
+        for (tab in tabs) {
+            if (tab.id == activeTabId) {
+                tab.setBackgroundResource(R.drawable.bg_glass_card_active)
+                tab.setTextColor(gold)
+                tab.setTypeface(null, android.graphics.Typeface.BOLD)
+            } else {
+                tab.setBackgroundResource(0)
+                tab.setTextColor(secondary)
+                tab.setTypeface(null, android.graphics.Typeface.NORMAL)
+            }
+        }
+    }
+
+    private fun displayFavorites() {
+        updateBottomNavSelection(R.id.navTabFavorites)
+        val favUris = FavoritesRepository.favoritesFlow.value
+        val favFromStore = allScannedTracks.filter { favUris.contains(it.uri.toString()) }
+        val legacyFavTracks = playlistRepo.getAllPlaylists()
+            .firstOrNull { it.name.equals("Favorites", ignoreCase = true) }
+            ?.tracks ?: emptyList()
+        val favTracks = (favFromStore + legacyFavTracks).distinctBy { it.uri.toString() }
+        currentSection = "favorites"
+        currentSectionTracks = favTracks
+        tvLibraryTitle.text = "Favorites (${favTracks.size})"
+        recyclerView.layoutManager = LinearLayoutManager(this)
+        val activeUri = media3Controller.getController()?.currentMediaItem?.mediaId ?: sessionManager.lastTrackUri
+        mediaListAdapter = MediaListAdapter(
+            items = favTracks,
+            activePlayingUri = activeUri,
+            onItemClick = { _, index -> playTrackList(favTracks, index) },
+            onItemLongClick = { item, _ -> openTrackActionsSheet(item) }
+        )
+        recyclerView.adapter = mediaListAdapter
+        if (favTracks.isEmpty()) {
+            updateEmptyState(true, "No Favorites Yet", "Tap the heart icon on any track or long-press a track to add it to Favorites.", showAddFolderButton = false)
+        } else {
+            updateEmptyState(false, "", "", showAddFolderButton = false)
+        }
+        updateFastScrollThumb()
     }
 
     private fun displayAllSongs(addToBackStack: Boolean = true) {
@@ -699,6 +834,8 @@ class AudioHomeActivity : AppCompatActivity() {
         currentSection = "all_songs"
         currentSectionTracks = allScannedTracks
         navigationView.setCheckedItem(R.id.nav_all_songs)
+        updateBottomNavSelection(R.id.navTabAllTracks)
+        updateDrawerTrackCountBadge()
         tvLibraryTitle.text = "All Songs (${allScannedTracks.size})"
         val layoutManager = LinearLayoutManager(this)
         recyclerView.layoutManager = layoutManager
@@ -724,11 +861,7 @@ class AudioHomeActivity : AppCompatActivity() {
                 playTrackList(allScannedTracks, index)
             },
             onItemLongClick = { track, _ ->
-                TrackActionHelper.showTrackOptionsMenu(this, track, playlistRepo) {
-                    if (tvLibraryTitle.text.toString().startsWith("Playlists")) {
-                        displayPlaylists(addToBackStack = false)
-                    }
-                }
+                openTrackActionsSheet(track)
             }
         )
         recyclerView.adapter = mediaListAdapter
@@ -760,6 +893,7 @@ class AudioHomeActivity : AppCompatActivity() {
         currentSection = "albums"
         currentSectionTracks = allScannedTracks
         navigationView.setCheckedItem(R.id.nav_albums)
+        updateBottomNavSelection(R.id.navTabAlbums)
         layoutFastScrollTrack.visibility = View.GONE
         tvLibraryTitle.text = "Albums"
         recyclerView.layoutManager = GridLayoutManager(this, 2)
@@ -862,6 +996,7 @@ class AudioHomeActivity : AppCompatActivity() {
         currentSection = "playlists"
         currentSectionTracks = allScannedTracks
         navigationView.setCheckedItem(R.id.nav_playlists)
+        updateBottomNavSelection(R.id.navTabPlaylists)
         layoutFastScrollTrack.visibility = View.GONE
         tvLibraryTitle.text = "Playlists"
         recyclerView.layoutManager = LinearLayoutManager(this)
@@ -869,25 +1004,31 @@ class AudioHomeActivity : AppCompatActivity() {
         val userPlaylists = playlistRepo.getAllPlaylists()
         val categoryItems = mutableListOf<CategoryItem>()
 
-        // 1. Create New Playlist
+        // 1. Smart "Recently Added" playlist — always pinned at top of Playlists tab
+        val cutoffMs = System.currentTimeMillis() - java.util.concurrent.TimeUnit.DAYS.toMillis(7)
+        val recentTracks = allScannedTracks
+            .filter { it.dateAddedMs >= cutoffMs }
+            .sortedByDescending { it.dateAddedMs }
+            .toMutableList()
+        val recentlyAddedPlaylist = com.manujayaraj.vibeflux.data.Playlist(
+            id = "system_recently_added",
+            name = "Recently Added",
+            tracks = recentTracks,
+            isSystem = true
+        )
+        categoryItems.add(
+            CategoryItem(
+                recentlyAddedPlaylist.name,
+                "${recentTracks.size} ${if (recentTracks.size == 1) "track" else "tracks"} • Last 7 days",
+                R.drawable.ic_playlist_modern,
+                recentTracks
+            )
+        )
+
+        // 2. Create New Playlist
         categoryItems.add(
             CategoryItem("➕ Create New Playlist", "Tap to add an empty playlist", R.drawable.ic_playlist_modern, emptyList())
         )
-
-        // 2. Smart "Recently Added" playlist — songs from the last 7 days
-        val sevenDaysAgoSec = (System.currentTimeMillis() / 1000) - (7 * 86400)
-        val recentTracks = allScannedTracks.filter { it.dateAdded >= sevenDaysAgoSec }
-            .sortedByDescending { it.dateAdded }
-        if (recentTracks.isNotEmpty()) {
-            categoryItems.add(
-                CategoryItem(
-                    "📅 Recently Added",
-                    "${recentTracks.size} tracks from the last 7 days",
-                    R.drawable.ic_playlist_modern,
-                    recentTracks
-                )
-            )
-        }
 
         // 3. User playlists
         categoryItems.addAll(userPlaylists.map { pl ->
@@ -906,8 +1047,8 @@ class AudioHomeActivity : AppCompatActivity() {
                     TrackActionHelper.showCreatePlaylistDialog(this, playlistRepo) {
                         displayPlaylists(addToBackStack = false)
                     }
-                } else if (selected.title == "📅 Recently Added") {
-                    openCategoryTracks("Recently Added", recentTracks, parentDestination = NavDestination.Playlists, addToBackStack = true)
+                } else if (selected.title == recentlyAddedPlaylist.name) {
+                    openPlaylistTracks(recentlyAddedPlaylist, addToBackStack = true)
                 } else {
                     val matchingPlaylist = userPlaylists.find { it.name == selected.title }
                     if (matchingPlaylist != null) {
@@ -917,7 +1058,7 @@ class AudioHomeActivity : AppCompatActivity() {
             },
             onItemLongClick = { selected ->
                 val matchingPlaylist = userPlaylists.find { it.name == selected.title }
-                if (matchingPlaylist != null) {
+                if (matchingPlaylist != null && !matchingPlaylist.isSystem) {
                     TrackActionHelper.showPlaylistManageMenu(this, matchingPlaylist, playlistRepo) {
                         displayPlaylists(addToBackStack = false)
                     }
@@ -936,6 +1077,7 @@ class AudioHomeActivity : AppCompatActivity() {
         currentSection = playlist.name
         currentSectionTracks = playlist.tracks
         navigationView.setCheckedItem(R.id.nav_playlists)
+        updateBottomNavSelection(R.id.navTabPlaylists)
         layoutFastScrollTrack.visibility = View.GONE
         tvLibraryTitle.text = playlist.name
         val layoutManager = LinearLayoutManager(this)
@@ -950,41 +1092,7 @@ class AudioHomeActivity : AppCompatActivity() {
                 playTrackList(playlist.tracks, index)
             },
             onItemLongClick = { track, _ ->
-                val options = arrayOf("➕ Add / Move to Another Playlist", "🗑️ Remove from this Playlist")
-                val bottomSheet = BottomSheetDialog(this)
-                val view = layoutInflater.inflate(R.layout.dialog_playlist_actions, null)
-                bottomSheet.setContentView(view)
-
-                view.findViewById<TextView>(R.id.tvActionSheetTitle)?.text = track.title
-
-                // Option 1: Move / Add
-                val cardRename = view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardOptionRename)
-                cardRename.findViewById<TextView>(android.R.id.text1)?.text = "Add / Move to Another Playlist"
-                cardRename.setOnClickListener {
-                    bottomSheet.dismiss()
-                    TrackActionHelper.showTrackOptionsMenu(this, track, playlistRepo, currentPlaylistId = playlist.id) {
-                        val refreshed = playlistRepo.getAllPlaylists().find { it.id == playlist.id }
-                        if (refreshed != null) openPlaylistTracks(refreshed, addToBackStack = false) else displayPlaylists(addToBackStack = false)
-                    }
-                }
-
-                // Option 2: Remove
-                val cardDelete = view.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardOptionDelete)
-                cardDelete.setOnClickListener {
-                    bottomSheet.dismiss()
-                    TrackActionHelper.showConfirmDeleteDialog(
-                        this,
-                        "Remove from Playlist?",
-                        "Remove \"${track.title}\" from \"${playlist.name}\"?"
-                    ) {
-                        playlistRepo.removeTrackFromPlaylist(playlist.id, track.uri)
-                        Toast.makeText(this, "Removed from ${playlist.name}", Toast.LENGTH_SHORT).show()
-                        val refreshed = playlistRepo.getAllPlaylists().find { it.id == playlist.id }
-                        if (refreshed != null) openPlaylistTracks(refreshed, addToBackStack = false) else displayPlaylists(addToBackStack = false)
-                    }
-                }
-
-                bottomSheet.show()
+                openTrackActionsSheet(track)
             }
         )
         recyclerView.adapter = mediaListAdapter
@@ -1098,11 +1206,7 @@ class AudioHomeActivity : AppCompatActivity() {
                 playTrackList(tracks, index)
             },
             onItemLongClick = { track, _ ->
-                TrackActionHelper.showTrackOptionsMenu(this, track, playlistRepo) {
-                    if (tvLibraryTitle.text.toString().startsWith("Playlists")) {
-                        displayPlaylists(addToBackStack = false)
-                    }
-                }
+                openTrackActionsSheet(track)
             }
         )
         recyclerView.adapter = mediaListAdapter
@@ -1113,6 +1217,64 @@ class AudioHomeActivity : AppCompatActivity() {
             subtitle = "No songs found in '$title'",
             showAddFolderButton = false
         )
+    }
+
+    private fun openTrackActionsSheet(track: MediaFileItem) {
+        TrackActionsSheet.show(
+            activity = this,
+            anchorView = recyclerView,
+            track = track,
+            playlistRepo = playlistRepo,
+            deleteRequestLauncher = deleteTrackLauncher,
+            onPendingDeleteUri = { pendingDeleteTrackUri = it },
+            onFavoriteToggled = {
+                if (currentSection == "favorites") {
+                    displayFavorites()
+                }
+            },
+            onCoverUpdated = { _, _ ->
+                mediaListAdapter?.notifyDataSetChanged()
+                media3Controller.getController()?.let { controller ->
+                    controller.currentMediaItem?.let { updateMiniPlayerUI(it, controller.isPlaying) }
+                }
+            },
+            onTrackDeleted = { deletedUri ->
+                onTrackDeletedFromHome(deletedUri)
+            }
+        )
+    }
+
+    private fun onTrackDeletedFromHome(deletedUri: Uri?) {
+        if (deletedUri == null) return
+        val uriStr = deletedUri.toString()
+        allScannedTracks.removeAll { it.uri.toString() == uriStr }
+        currentSectionTracks = currentSectionTracks.filterNot { it.uri.toString() == uriStr }
+        trackCacheRepo.saveTracks(allScannedTracks)
+        updateDrawerTrackCountBadge()
+
+        media3Controller.getController()?.let { controller ->
+            for (i in 0 until controller.mediaItemCount) {
+                if (controller.getMediaItemAt(i).mediaId == uriStr) {
+                    controller.removeMediaItem(i)
+                    break
+                }
+            }
+        }
+
+        when (currentSection) {
+            "favorites" -> displayFavorites()
+            "all_songs" -> displayAllSongs(addToBackStack = false)
+            else -> {
+                mediaListAdapter = MediaListAdapter(
+                    items = currentSectionTracks,
+                    activePlayingUri = media3Controller.getController()?.currentMediaItem?.mediaId ?: sessionManager.lastTrackUri,
+                    onItemClick = { _, index -> playTrackList(currentSectionTracks, index) },
+                    onItemLongClick = { track, _ -> openTrackActionsSheet(track) }
+                )
+                recyclerView.adapter = mediaListAdapter
+            }
+        }
+        recyclerView.showGlassMessage("Track deleted")
     }
 
     private fun playTrackList(tracks: List<MediaFileItem>, index: Int) {
@@ -1322,13 +1484,7 @@ class AudioHomeActivity : AppCompatActivity() {
     }
 
     private fun showEqualizerDialog() {
-        val dialogView = layoutInflater.inflate(R.layout.dialog_equalizer, null)
-        val dialog = BottomSheetDialog(this)
-        dialog.setContentView(dialogView)
-
-        val btnClose = dialogView.findViewById<Button>(R.id.btnCloseEq)
-        btnClose?.setOnClickListener { dialog.dismiss() }
-        dialog.show()
+        showVibeFluxEqualizerDialog(this)
     }
 
     private fun showSettingsBottomSheet() {
@@ -1375,15 +1531,27 @@ class AudioHomeActivity : AppCompatActivity() {
 
         // Populate Audio Initial Values
         switchGapless.isChecked = audioPrefs.isGaplessEnabled
-        switchCrossfade.isChecked = audioPrefs.isCrossfadeEnabled
-        layoutCrossfadeSlider.visibility = if (audioPrefs.isCrossfadeEnabled) View.VISIBLE else View.GONE
+        val fadeAllowed = !audioPrefs.isGaplessEnabled
+        switchCrossfade.isEnabled = fadeAllowed
+        switchCrossfade.isChecked = fadeAllowed && audioPrefs.isCrossfadeEnabled
+        layoutCrossfadeSlider.visibility = if (switchCrossfade.isChecked) View.VISIBLE else View.GONE
 
         val initialDuration = audioPrefs.crossfadeDurationMs.coerceIn(100, 10000)
         sliderCrossfade.value = initialDuration.toFloat()
         tvCrossfadeValue.text = String.format(java.util.Locale.US, "%.1fs (%d ms)", initialDuration / 1000f, initialDuration)
 
+        switchGapless.setOnCheckedChangeListener { _, isGaplessOn ->
+            if (isGaplessOn) {
+                switchCrossfade.isChecked = false
+                switchCrossfade.isEnabled = false
+                layoutCrossfadeSlider.visibility = View.GONE
+            } else {
+                switchCrossfade.isEnabled = true
+            }
+        }
+
         switchCrossfade.setOnCheckedChangeListener { _, isChecked ->
-            layoutCrossfadeSlider.visibility = if (isChecked) View.VISIBLE else View.GONE
+            layoutCrossfadeSlider.visibility = if (isChecked && switchCrossfade.isEnabled) View.VISIBLE else View.GONE
         }
 
         sliderCrossfade.addOnChangeListener { _, value, _ ->
@@ -1395,7 +1563,7 @@ class AudioHomeActivity : AppCompatActivity() {
             audioPrefs.isGaplessEnabled = switchGapless.isChecked
             audioPrefs.isCrossfadeEnabled = switchCrossfade.isChecked
             audioPrefs.crossfadeDurationMs = sliderCrossfade.value.toInt()
-            Toast.makeText(this, "Audio preferences saved", Toast.LENGTH_SHORT).show()
+            recyclerView.showGlassMessage("Audio preferences saved")
             dialog.dismiss()
         }
 
@@ -1425,6 +1593,7 @@ class AudioHomeActivity : AppCompatActivity() {
         }
 
         dialog.show()
+        dialog.applyGlassSheetSizing()
     }
 
     private fun populateConfiguredFoldersList(container: LinearLayout) {
@@ -1456,7 +1625,7 @@ class AudioHomeActivity : AppCompatActivity() {
             btnRemove.setOnClickListener {
                 scanPreferences.removeFolderUri(uriString)
                 populateConfiguredFoldersList(container)
-                Toast.makeText(this@AudioHomeActivity, "Folder removed: $folderName", Toast.LENGTH_SHORT).show()
+                recyclerView.showGlassMessage("Folder removed: $folderName")
             }
 
             container.addView(itemView)
@@ -1545,7 +1714,7 @@ class AudioHomeActivity : AppCompatActivity() {
             finish()
         } else {
             lastExitPromptTimestamp = now
-            Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show()
+            recyclerView.showGlassMessage("Press back again to exit")
         }
     }
 
@@ -1579,7 +1748,9 @@ class AudioHomeActivity : AppCompatActivity() {
         media3Controller.getController()?.let { controller ->
             updateMiniShuffleIndicator(controller.shuffleModeEnabled)
             updateMiniRepeatIndicator(controller.repeatMode)
+            controller.currentMediaItem?.let { updateMiniPlayerUI(it, controller.isPlaying) }
         }
+        mediaListAdapter?.notifyDataSetChanged()
     }
 
     override fun onDestroy() {

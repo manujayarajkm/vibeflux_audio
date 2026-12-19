@@ -15,4 +15,85 @@
         <item name="cornerSize">32dp</item>
     </style>
 
+    <style name="CircleShape" parent="">
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- Obsidian Glass Dialog Shape & Overlay -->
+    <style name="ShapeAppearance.VibeFlux.GlassDialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">18dp</item>
+    </style>
+
+    <style name="MaterialAlertDialog.VibeFlux.Title.Text" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:fontFamily">sans-serif-bold</item>
+    </style>
+
+    <style name="MaterialAlertDialog.VibeFlux.Body.Text" parent="MaterialAlertDialog.Material3.Body.Text">
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="Widget.VibeFlux.DialogButton.Positive" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/accent_gold</item>
+    </style>
+
+    <style name="Widget.VibeFlux.DialogButton.Negative" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="ThemeOverlay.VibeFlux.GlassDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog.Centered">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="colorSurface">#131A29</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorPrimary">@color/accent_gold</item>
+        <item name="colorSecondary">@color/accent_cyan</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.VibeFlux.GlassDialog</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/MaterialAlertDialog.VibeFlux.Title.Text</item>
+        <item name="materialAlertDialogBodyTextStyle">@style/MaterialAlertDialog.VibeFlux.Body.Text</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.VibeFlux.DialogButton.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.VibeFlux.DialogButton.Negative</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.VibeFlux.DialogButton.Negative</item>
+    </style>
+
+    <!-- Obsidian Glass BottomSheet Shape & Overlay -->
+    <style name="ShapeAppearance.VibeFlux.GlassBottomSheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <style name="Widget.VibeFlux.BottomSheet.Modal" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="android:background">@drawable/bg_glass_sheet</item>
+        <item name="android:maxWidth">480dp</item>
+        <item name="backgroundTint">@null</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.VibeFlux.GlassBottomSheet</item>
+    </style>
+
+    <style name="ThemeOverlay.VibeFlux.GlassBottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.VibeFlux.BottomSheet.Modal</item>
+        <item name="colorSurface">#131A29</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorPrimary">@color/accent_gold</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.65</item>
+    </style>
+
+    <!-- Obsidian Glass PopupMenu -->
+    <style name="TextAppearance.VibeFlux.PopupMenu" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="Widget.VibeFlux.PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_glass_card</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="colorControlActivated">@color/accent_gold</item>
+        <item name="colorControlHighlight">#29D6B57A</item>
+    </style>
+
 </resources>

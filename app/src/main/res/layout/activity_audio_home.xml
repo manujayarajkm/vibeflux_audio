@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
-    app:statusBarBackground="@color/bg_canvas"
+    app:statusBarBackground="@color/bg_obsidian"
     tools:context=".ui.AudioHomeActivity">
 
     <!-- MAIN SCREEN -->
@@ -14,151 +14,219 @@
         android:id="@+id/rootLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_ambient">
+        android:background="@drawable/bg_obsidian_backdrop">
 
-        <!-- Top Header & Search Container (Floating Pill Style) -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Top Header & Floating Search Bar Container (bg_glass_card) -->
+        <LinearLayout
             android:id="@+id/cardTopBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentTop="true"
             android:layout_marginHorizontal="12dp"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@android:color/transparent"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical">
+
+            <!-- Header Bar -->
+            <LinearLayout
+                android:id="@+id/headerContainer"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp">
+
+                <ImageButton
+                    android:id="@+id/btnOpenDrawer"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Menu"
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_sort_by_size"
+                    app:tint="@color/accent_cyan" />
+
+                <TextView
+                    android:id="@+id/tvLibraryTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-black"
+                    android:letterSpacing="0.05"
+                    android:text="ALL SONGS"
+                    android:textColor="@color/text_primary"
+                    android:textSize="17sp" />
+
+                <ImageButton
+                    android:id="@+id/btnToggleSearch"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Search"
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_search"
+                    app:tint="@color/text_secondary" />
+            </LinearLayout>
+
+            <!-- Search Input Bar (Expandable) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/layoutSearchBar"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginBottom="10dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/glass_search_bg"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/glass_stroke"
+                app:strokeWidth="1dp"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="4dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@android:drawable/ic_menu_search"
+                        app:tint="@color/text_secondary" />
+
+                    <EditText
+                        android:id="@+id/etSearchTracks"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="Search tracks..."
+                        android:imeOptions="actionDone"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="14sp" />
+
+                    <ImageButton
+                        android:id="@+id/btnClearSearch"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Clear search"
+                        android:padding="12dp"
+                        android:src="@android:drawable/ic_menu_close_clear_cancel"
+                        android:visibility="gone"
+                        app:tint="@color/text_secondary" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <!-- Non-blocking Inline Scan Progress Banner -->
+        <LinearLayout
+            android:id="@+id/layoutScannerLoader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/cardTopBar"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_glass_card"
+            android:clickable="false"
+            android:focusable="false"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_floating_bar"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <!-- Header Bar -->
-                <LinearLayout
-                    android:id="@+id/headerContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+                <ProgressBar
+                    android:id="@+id/progressBarScanner"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:indeterminateTint="@color/accent_cyan" />
 
-                    <ImageButton
-                        android:id="@+id/btnOpenDrawer"
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="Menu"
-                        android:padding="8dp"
-                        android:src="@android:drawable/ic_menu_sort_by_size"
-                        app:tint="@color/accent_cyan" />
+                <TextView
+                    android:id="@+id/tvScannerVibeMessage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="Scanning music library..."
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
 
-                    <TextView
-                        android:id="@+id/tvLibraryTitle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:fontFamily="sans-serif-black"
-                        android:letterSpacing="0.05"
-                        android:text="ALL SONGS"
-                        android:textColor="@color/text_primary"
-                        android:textSize="18sp" />
-
-                    <ImageButton
-                        android:id="@+id/btnToggleSearch"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="Search"
-                        android:src="@android:drawable/ic_menu_search"
-                        app:tint="@color/text_secondary" />
-                </LinearLayout>
-
-                <!-- Search Input Bar (Expandable) -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/layoutSearchBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginHorizontal="12dp"
-                    android:layout_marginBottom="10dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/glass_search_bg"
-                    app:cardCornerRadius="13dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/glass_stroke"
-                    app:strokeWidth="1dp"
-                    tools:visibility="visible">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="12dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@android:drawable/ic_menu_search"
-                            app:tint="#80FFFFFF" />
-
-                        <EditText
-                            android:id="@+id/etSearchTracks"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:background="@null"
-                            android:hint="Search tracks..."
-                            android:imeOptions="actionDone"
-                            android:inputType="text"
-                            android:maxLines="1"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#66FFFFFF"
-                            android:textSize="14sp" />
-
-                        <ImageButton
-                            android:id="@+id/btnClearSearch"
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:src="@android:drawable/ic_menu_close_clear_cancel"
-                            android:visibility="gone"
-                            app:tint="#80FFFFFF" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
+                <TextView
+                    android:id="@+id/tvScanPercentage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-black"
+                    android:text="0%"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="12sp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/scanProgressBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                app:indicatorColor="@color/accent_cyan"
+                app:trackColor="#33FFFFFF"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="4dp" />
+
+            <TextView
+                android:id="@+id/tvScanTracksFound"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="0 tracks found"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
 
         <!-- Media List / Grid View -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recyclerViewAudio"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_above="@id/miniPlayerCard"
-            android:layout_below="@id/cardTopBar"
+            android:layout_above="@id/bottomBarsContainer"
+            android:layout_below="@id/layoutScannerLoader"
             android:clipToPadding="false"
             android:paddingHorizontal="12dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp" />
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp" />
 
         <!-- Vertical Fast Scroll Bar (Touch & Drag) -->
         <FrameLayout
             android:id="@+id/layoutFastScrollTrack"
             android:layout_width="40dp"
             android:layout_height="match_parent"
-            android:layout_above="@id/miniPlayerCard"
-            android:layout_below="@id/cardTopBar"
+            android:layout_above="@id/bottomBarsContainer"
+            android:layout_below="@id/layoutScannerLoader"
             android:layout_alignParentEnd="true"
+            android:layout_marginTop="12dp"
             android:layout_marginEnd="2dp"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="12dp"
             android:visibility="gone">
 
-            <!-- Draggable Scroll Thumb -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardFastScrollThumb"
                 android:layout_width="6dp"
@@ -187,10 +255,10 @@
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="100dp"
                 android:layout_height="100dp"
-                app:cardBackgroundColor="#1AFFFFFF"
+                app:cardBackgroundColor="@color/glass_panel"
                 app:cardCornerRadius="50dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#22FFFFFF"
+                app:strokeColor="@color/glass_stroke"
                 app:strokeWidth="1dp">
 
                 <TextView
@@ -229,98 +297,105 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
                 android:text="📁 Add Music Folders"
-                android:textColor="@color/black"
+                android:textColor="@color/bg_obsidian"
                 app:backgroundTint="@color/accent_cyan"
                 app:cornerRadius="20dp" />
         </LinearLayout>
 
-        <!-- Floating Mini Player -->
-        <FrameLayout
-            android:id="@+id/miniPlayerCard"
+        <!-- Bottom Container: Floating Mini Player + Glass Bottom Navigation Bar -->
+        <LinearLayout
+            android:id="@+id/bottomBarsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
-            android:clickable="true"
-            android:focusable="true"
-            android:visibility="gone"
-            tools:visibility="visible">
+            android:orientation="vertical">
 
-            <include
-                android:id="@+id/miniPlayer"
-                layout="@layout/layout_mini_player" />
-        </FrameLayout>
-
-        <!-- Positive Vibe Loader Overlay -->
-        <LinearLayout
-            android:id="@+id/layoutScannerLoader"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#DD101418"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="32dp"
-            android:visibility="gone">
-
-            <ProgressBar
-                android:id="@+id/progressBarScanner"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:indeterminateTint="#00E5FF" />
-
-            <TextView
-                android:id="@+id/tvScannerVibeMessage"
-                android:layout_width="wrap_content"
+            <!-- Floating Mini Player -->
+            <FrameLayout
+                android:id="@+id/miniPlayerCard"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:lineSpacingExtra="4dp"
-                android:text="Finding good music for you, please wait..."
-                android:textColor="#FFFFFF"
-                android:textSize="16sp" />
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone"
+                tools:visibility="visible">
 
-            <!-- Sleek Linear Progress Bar for First-Time Scan -->
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/scanProgressBar"
-                android:layout_width="260dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:indeterminate="false"
-                android:max="100"
-                android:progress="0"
-                app:indicatorColor="@color/accent_cyan"
-                app:trackColor="#33FFFFFF"
-                app:trackCornerRadius="4dp"
-                app:trackThickness="6dp" />
+                <include
+                    android:id="@+id/miniPlayer"
+                    layout="@layout/layout_mini_player" />
+            </FrameLayout>
 
-            <!-- Scan Percentage & Tracks Count Row -->
+            <!-- Obsidian Glass Bottom Navigation Bar -->
             <LinearLayout
-                android:layout_width="260dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:id="@+id/bottomNavGlassBar"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_glass_card"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp">
 
                 <TextView
-                    android:id="@+id/tvScanPercentage"
+                    android:id="@+id/navTabAllTracks"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:fontFamily="sans-serif-black"
-                    android:text="0%"
-                    android:textColor="@color/accent_cyan"
-                    android:textSize="14sp" />
+                    android:background="@drawable/bg_glass_card_active"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-bold"
+                    android:gravity="center"
+                    android:text="All Tracks"
+                    android:textColor="@color/accent_gold"
+                    android:textSize="12sp" />
 
                 <TextView
-                    android:id="@+id/tvScanTracksFound"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:id="@+id/navTabAlbums"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:fontFamily="sans-serif-medium"
-                    android:text="0 tracks found"
+                    android:gravity="center"
+                    android:text="Albums"
                     android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/navTabPlaylists"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Playlists"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/navTabFavorites"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Favorites"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -332,13 +407,33 @@
         android:layout_width="280dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:background="@color/glass_sheet_bg"
+        android:background="@color/bg_obsidian"
         android:fitsSystemWindows="true"
+        android:paddingBottom="72dp"
         app:headerLayout="@layout/nav_header_audio"
         app:itemBackground="@drawable/nav_item_selected_bg"
+        app:itemHorizontalPadding="8dp"
         app:itemIconTint="@color/nav_item_icon_tint"
         app:itemTextColor="@color/nav_item_text_color"
-        app:itemHorizontalPadding="8dp"
-        app:menu="@menu/drawer_audio_menu" />
+        app:menu="@menu/drawer_audio_menu">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:padding="16dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDrawerAddFolder"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Add Folder"
+                android:textColor="@color/accent_cyan"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/accent_cyan"
+                app:strokeWidth="1.5dp" />
+        </LinearLayout>
+    </com.google.android.material.navigation.NavigationView>
 
 </androidx.drawerlayout.widget.DrawerLayout>

@@ -10,6 +10,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.manujayaraj.vibeflux.R
 import com.manujayaraj.vibeflux.models.MediaFileItem
 import com.manujayaraj.vibeflux.utils.ArtworkExtractor
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MediaListAdapter(
     private val items: List<MediaFileItem>,
@@ -19,11 +21,13 @@ class MediaListAdapter(
 ) : RecyclerView.Adapter<MediaListAdapter.MediaViewHolder>() {
 
     class MediaViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val cardTrackRoot: View = itemView.findViewById(R.id.cardTrackRoot)
         val tvTrackTitle: TextView = itemView.findViewById(R.id.tvTrackTitle)
         val tvTrackArtist: TextView = itemView.findViewById(R.id.tvTrackArtist)
         val imgAlbumArt: ImageView = itemView.findViewById(R.id.imgTrackArt)
-        val viewPlayingIndicator: View? = itemView.findViewById(R.id.viewPlayingIndicator)
-        val btnTrackMore: View? = itemView.findViewById(R.id.btnTrackMore)
+        val imgThumbPlayOverlay: View? = itemView.findViewById(R.id.imgThumbPlayOverlay)
+        val tvTrackQualityPill: TextView? = itemView.findViewById(R.id.tvTrackQualityPill)
+        val tvTrackDuration: TextView? = itemView.findViewById(R.id.tvTrackDuration)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MediaViewHolder {
@@ -35,28 +39,29 @@ class MediaListAdapter(
     override fun onBindViewHolder(holder: MediaViewHolder, position: Int) {
         val item = items[position]
         val isCurrentlyPlaying = item.uri.toString() == activePlayingUri
+        val context = holder.itemView.context
 
         holder.tvTrackTitle.text = item.title
         holder.tvTrackArtist.text = "${item.artist} • ${item.album}"
+        holder.tvTrackQualityPill?.text = resolveFormatBadge(item)
+        holder.tvTrackDuration?.text = formatDuration(item.durationMs)
 
-        // Highlight playing track with glowing cyan accent
         if (isCurrentlyPlaying) {
-            holder.tvTrackTitle.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.accent_cyan))
-            holder.viewPlayingIndicator?.visibility = View.VISIBLE
+            holder.cardTrackRoot.setBackgroundResource(R.drawable.bg_glass_card_active)
+            holder.tvTrackTitle.setTextColor(ContextCompat.getColor(context, R.color.accent_gold))
+            holder.imgThumbPlayOverlay?.visibility = View.VISIBLE
         } else {
-            holder.tvTrackTitle.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.text_primary))
-            holder.viewPlayingIndicator?.visibility = View.GONE
+            holder.cardTrackRoot.setBackgroundResource(R.drawable.bg_glass_card)
+            holder.tvTrackTitle.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            holder.imgThumbPlayOverlay?.visibility = View.GONE
         }
 
-        // Asynchronously load cached artwork thumbnail without blocking UI thread
         ArtworkExtractor.loadArtworkAsync(holder.imgAlbumArt, item.uri)
 
-        // Single tap to play
         holder.itemView.setOnClickListener {
             onItemClick(item, holder.bindingAdapterPosition)
         }
 
-        // Long press to show Context Action Menu
         holder.itemView.setOnLongClickListener {
             onItemLongClick?.invoke(item, holder.bindingAdapterPosition)
             true
@@ -75,5 +80,29 @@ class MediaListAdapter(
 
         if (oldIndex != -1) notifyItemChanged(oldIndex)
         if (newIndex != -1) notifyItemChanged(newIndex)
+    }
+
+    private fun resolveFormatBadge(item: MediaFileItem): String {
+        val ext = item.name.substringAfterLast('.', "").uppercase(Locale.US)
+        if (ext in setOf("FLAC", "MP3", "AAC", "M4A", "OPUS", "OGG", "WAV", "ALAC", "WMA", "APE")) {
+            return ext
+        }
+        val mime = item.mimeType.lowercase(Locale.US)
+        return when {
+            mime.contains("flac") -> "FLAC"
+            mime.contains("mpeg") || mime.contains("mp3") -> "MP3"
+            mime.contains("mp4") || mime.contains("aac") -> "AAC"
+            mime.contains("opus") -> "OPUS"
+            mime.contains("ogg") || mime.contains("vorbis") -> "OGG"
+            mime.contains("wav") || mime.contains("x-wav") -> "WAV"
+            else -> "AUDIO"
+        }
+    }
+
+    private fun formatDuration(durationMs: Long): String {
+        if (durationMs <= 0L) return "--:--"
+        val minutes = TimeUnit.MILLISECONDS.toMinutes(durationMs)
+        val seconds = TimeUnit.MILLISECONDS.toSeconds(durationMs) % 60
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
 }

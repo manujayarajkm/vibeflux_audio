@@ -15,8 +15,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 
 object ArtworkExtractor {
+
+    private const val PREFS_CUSTOM_COVERS = "vibeflux_custom_covers"
+    private const val DIR_CUSTOM_COVERS = "custom_covers"
 
     // In-memory LRU Bitmap Cache (allocates 1/8th of max available runtime memory)
     private val maxMemory = (Runtime.getRuntime().maxMemory() / 1024).toInt()
@@ -81,6 +86,9 @@ object ArtworkExtractor {
     }
 
     private fun extractBitmapInternal(context: Context, uri: Uri): Bitmap? {
+        // Method 0: Persistent custom cover art override
+        getCustomCoverBitmap(context, uri)?.let { return it }
+
         // Method 1: ContentResolver.loadThumbnail for MediaStore URIs (Android 10+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
@@ -106,6 +114,54 @@ object ArtworkExtractor {
         } finally {
             try { retriever.release() } catch (_: Exception) {}
         }
+    }
+
+    fun saveCustomCover(context: Context, uri: Uri, bytes: ByteArray): Bitmap? {
+        return try {
+            val dir = File(context.filesDir, DIR_CUSTOM_COVERS)
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, "${getTrackHash(uri)}.jpg")
+            file.writeBytes(bytes)
+
+            context.getSharedPreferences(PREFS_CUSTOM_COVERS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(uri.toString(), file.absolutePath)
+                .apply()
+
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val cacheKey = uri.toString()
+            memoryCache.remove(cacheKey)
+            if (bitmap != null) {
+                memoryCache.put(cacheKey, bitmap)
+            }
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getCustomCoverBitmap(context: Context, uri: Uri): Bitmap? {
+        return try {
+            val prefs = context.getSharedPreferences(PREFS_CUSTOM_COVERS, Context.MODE_PRIVATE)
+            val mappedPath = prefs.getString(uri.toString(), null)
+            val file = if (!mappedPath.isNullOrEmpty()) {
+                File(mappedPath)
+            } else {
+                File(File(context.filesDir, DIR_CUSTOM_COVERS), "${getTrackHash(uri)}.jpg")
+            }
+            if (file.exists()) {
+                BitmapFactory.decodeFile(file.absolutePath)
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getTrackHash(uri: Uri): String {
+        val bytes = MessageDigest.getInstance("MD5").digest(uri.toString().toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     fun clearCache() {

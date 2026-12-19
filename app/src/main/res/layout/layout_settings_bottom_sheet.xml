@@ -4,28 +4,30 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#161C22">
+    android:background="@android:color/transparent">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="18dp">
 
         <!-- Drag Handle -->
         <View
-            android:layout_width="40dp"
+            android:layout_width="36dp"
             android:layout_height="4dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="16dp"
-            android:background="#40FFFFFF" />
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_quality_pill" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-bold"
             android:text="Settings"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <!-- 1. AUDIO ACCORDION HEADER -->
@@ -144,7 +146,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Crossfade Tracks"
+                        android:text="Fade-in on Track Start"
                         android:textColor="#FFFFFF"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -153,7 +155,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Fades out current song while next song fades in"
+                        android:text="Smoothly fades in volume when a track starts (disabled when Gapless is on)"
                         android:textColor="#80FFFFFF"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -181,7 +183,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Crossfade Length"
+                        android:text="Fade-in Length"
                         android:textColor="#B3FFFFFF"
                         android:textSize="13sp" />
 

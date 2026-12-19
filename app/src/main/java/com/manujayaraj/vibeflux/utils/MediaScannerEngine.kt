@@ -24,12 +24,43 @@ data class ScanProgressUpdate(
 
 object MediaScannerEngine {
 
-    /** Known audio file extensions to strip from display titles */
-    private val AUDIO_EXTENSIONS = setOf(
+    private val BASE_AUDIO_EXTENSIONS = setOf(
         ".mp3", ".flac", ".m4a", ".wav", ".ogg", ".opus",
-        ".aac", ".wma", ".ape", ".mka", ".aiff", ".aif",
-        ".dts", ".ac3", ".amr", ".mid", ".midi", ".webm"
+        ".aac", ".mka", ".amr", ".mid", ".midi", ".webm"
     )
+
+    private val FFMPEG_ONLY_EXTENSIONS = setOf(
+        ".wma", ".ape", ".dts", ".aiff", ".aif", ".ac3"
+    )
+
+    private val hasFfmpegExtension: Boolean by lazy {
+        try {
+            Class.forName("io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory")
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private val AUDIO_EXTENSIONS: Set<String> by lazy {
+        if (hasFfmpegExtension) BASE_AUDIO_EXTENSIONS + FFMPEG_ONLY_EXTENSIONS else BASE_AUDIO_EXTENSIONS
+    }
+
+    private fun isSupportedAudioFile(name: String, mimeType: String): Boolean {
+        val lowerName = name.lowercase()
+        if (!hasFfmpegExtension && FFMPEG_ONLY_EXTENSIONS.any { lowerName.endsWith(it) }) {
+            return false
+        }
+        if (!hasFfmpegExtension) {
+            val lowerMime = mimeType.lowercase()
+            if (lowerMime.contains("wma") || lowerMime.contains("ape") ||
+                lowerMime.contains("dts") || lowerMime.contains("aiff")
+            ) {
+                return false
+            }
+        }
+        return mimeType.startsWith("audio/") || AUDIO_EXTENSIONS.any { lowerName.endsWith(it) }
+    }
 
     /** Strips known audio extensions from a filename to produce a clean display title */
     private fun stripAudioExtension(name: String): String {
@@ -78,11 +109,7 @@ object MediaScannerEngine {
         // 2. Fast MediaStore query filtered by configured folder paths
         if (folderPaths.isNotEmpty()) {
             try {
-                val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                } else {
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                }
+                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
                 val projection = arrayOf(
                     MediaStore.Audio.Media._ID,
@@ -138,6 +165,8 @@ object MediaScannerEngine {
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idCol)
                         val name = cursor.getString(nameCol) ?: "Track_$id"
+                        val mime = cursor.getString(mimeCol) ?: "audio/mpeg"
+                        if (!isSupportedAudioFile(name, mime)) continue
                         val title = cursor.getString(titleCol)?.let { t ->
                             // MediaStore TITLE column sometimes still has the extension
                             if (AUDIO_EXTENSIONS.any { ext -> t.lowercase().endsWith(ext) }) stripAudioExtension(t) else t
@@ -145,9 +174,13 @@ object MediaScannerEngine {
                         val artist = cursor.getString(artistCol) ?: "Unknown Artist"
                         val album = cursor.getString(albumCol) ?: "Unknown Album"
                         val duration = cursor.getLong(durCol)
-                        val mime = cursor.getString(mimeCol) ?: "audio/mpeg"
                         val dataPath = cursor.getString(dataCol) ?: ""
-                        val dateAdded = cursor.getLong(dateAddedCol)
+                        val rawDateAddedSec = cursor.getLong(dateAddedCol)
+                        val dateAddedMs = when {
+                            rawDateAddedSec > 0L -> rawDateAddedSec * 1000L
+                            dataPath.isNotEmpty() -> java.io.File(dataPath).lastModified().coerceAtLeast(0L)
+                            else -> 0L
+                        }
 
                         val contentUri = ContentUris.withAppendedId(collection, id)
                         val uriString = contentUri.toString()
@@ -180,7 +213,7 @@ object MediaScannerEngine {
                                         genre = "General",
                                         durationMs = duration,
                                         folderPath = folderPath,
-                                        dateAdded = dateAdded
+                                        dateAddedMs = dateAddedMs
                                     ),
                                     tracksFound = tracksEmitted,
                                     progressPercent = percent
@@ -194,43 +227,46 @@ object MediaScannerEngine {
             }
         }
 
-        // 3. Supplement with SAF recursive scan for files MediaStore hasn't indexed
-        val retriever = MediaMetadataRetriever()
-        try {
-            for (uriString in folderUris) {
-                try {
-                    val rootTreeUri = Uri.parse(uriString)
-                    val rootDir = DocumentFile.fromTreeUri(context, rootTreeUri) ?: continue
-                    val baseFsPath = safTreeUriToFilePath(uriString) ?: (rootDir.name ?: "Music")
-                    scanDirectory(
-                        context = context,
-                        directory = rootDir,
-                        parentPath = baseFsPath,
-                        skipNoMedia = skipNoMedia,
-                        minDurationMs = minDurationMs,
-                        retriever = retriever,
-                        seenPaths = seenPaths,
-                        seenFileNames = seenFileNames,
-                        seenTitles = seenTitles
-                    ) { item ->
-                        if (seenUris.add(item.uri.toString())) {
-                            tracksEmitted++
-                            val percent = (85 + (tracksEmitted % 14)).coerceIn(85, 98)
-                            emit(
-                                ScanProgressUpdate(
-                                    item = item,
-                                    tracksFound = tracksEmitted,
-                                    progressPercent = percent
+        // 3. Fall back to SAF + MediaMetadataRetriever only for SAF-only URIs (without a local filesystem path)
+        val safOnlyUris = folderUris.filter { safTreeUriToFilePath(it) == null }
+        if (safOnlyUris.isNotEmpty()) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                for (uriString in safOnlyUris) {
+                    try {
+                        val rootTreeUri = Uri.parse(uriString)
+                        val rootDir = DocumentFile.fromTreeUri(context, rootTreeUri) ?: continue
+                        val baseFsPath = rootDir.name ?: "Music"
+                        scanDirectory(
+                            context = context,
+                            directory = rootDir,
+                            parentPath = baseFsPath,
+                            skipNoMedia = skipNoMedia,
+                            minDurationMs = minDurationMs,
+                            retriever = retriever,
+                            seenPaths = seenPaths,
+                            seenFileNames = seenFileNames,
+                            seenTitles = seenTitles
+                        ) { item ->
+                            if (seenUris.add(item.uri.toString())) {
+                                tracksEmitted++
+                                val percent = (85 + (tracksEmitted % 14)).coerceIn(85, 98)
+                                emit(
+                                    ScanProgressUpdate(
+                                        item = item,
+                                        tracksFound = tracksEmitted,
+                                        progressPercent = percent
+                                    )
                                 )
-                            )
+                            }
                         }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
                 }
+            } finally {
+                try { retriever.release() } catch (_: Exception) {}
             }
-        } finally {
-            try { retriever.release() } catch (_: Exception) {}
         }
 
         // 4. Scan Finished: Emit 100% completion
@@ -323,17 +359,7 @@ object MediaScannerEngine {
             } else {
                 val name = file.name ?: ""
                 val mime = file.type ?: ""
-                val isAudio = mime.startsWith("audio/") ||
-                    name.endsWith(".mp3", true) ||
-                    name.endsWith(".flac", true) ||
-                    name.endsWith(".m4a", true) ||
-                    name.endsWith(".wav", true) ||
-                    name.endsWith(".ogg", true) ||
-                    name.endsWith(".opus", true) ||
-                    name.endsWith(".aac", true) ||
-                    name.endsWith(".wma", true)
-
-                if (!isAudio) continue
+                if (!isSupportedAudioFile(name, mime)) continue
 
                 // Skip if MediaStore or previous folder scan already found this file
                 if (seenFileNames.contains(name.lowercase())) continue
@@ -366,6 +392,13 @@ object MediaScannerEngine {
 
                 if (durationMs > 0L && durationMs < minDurationMs) continue
 
+                val safModifiedMs = file.lastModified()
+                val dateAddedMs = if (safModifiedMs > 0L) {
+                    safModifiedMs
+                } else {
+                    java.io.File(filePath).lastModified().coerceAtLeast(0L)
+                }
+
                 val item = MediaFileItem(
                     name = name,
                     uri = file.uri,
@@ -375,7 +408,8 @@ object MediaScannerEngine {
                     album = if (album.contains("<unknown>", true)) "Unknown Album" else album,
                     genre = genre.ifEmpty { "General" },
                     durationMs = durationMs,
-                    folderPath = parentPath
+                    folderPath = parentPath,
+                    dateAddedMs = dateAddedMs
                 )
                 onFound(item)
             }

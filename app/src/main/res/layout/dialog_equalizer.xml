@@ -1,68 +1,253 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#1E1E1E"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:background="@android:color/transparent">
 
-    <!-- Equalizer Header Title -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Audio Equalizer"
-        android:textColor="#FFFFFF"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-
-    <!-- Bass Boost Control -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text="Bass Boost"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp" />
-
-    <SeekBar
-        android:id="@+id/seekBarBassBoost"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:max="1000"
-        android:progress="250"
-        android:progressTint="#00E5FF"
-        android:thumbTint="#00E5FF" />
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="18dp">
 
-    <!-- 3D Virtualizer Control -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="3D Virtualizer"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        <!-- Drag Handle -->
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_quality_pill" />
 
-    <SeekBar
-        android:id="@+id/seekBarVirtualizer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:max="1000"
-        android:progress="150"
-        android:progressTint="#00E5FF"
-        android:thumbTint="#00E5FF" />
+        <!-- Header: Title + EQ On/Off MaterialSwitch -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-    <!-- Apply & Close Button -->
-    <Button
-        android:id="@+id/btnCloseEq"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Apply &amp; Done"
-        app:backgroundTint="#00E5FF"
-        android:textColor="#000000" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-black"
+                android:text="Audio Equalizer"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp" />
 
-</LinearLayout>
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchEqEnabled"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="Enable Equalizer" />
+        </LinearLayout>
+
+        <!-- Preset Chips Row -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chipGroupEqPresets"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetFlat"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Flat"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetBass"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Bass"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetRock"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Rock"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetPop"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Pop"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetVocal"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Vocal"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipPresetCustom"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Custom"
+                    android:textColor="@color/text_primary"
+                    app:chipBackgroundColor="@color/badge_bg"
+                    app:chipStrokeColor="@color/glass_stroke" />
+            </com.google.android.material.chip.ChipGroup>
+        </HorizontalScrollView>
+
+        <!-- 5-Band Equalizer Sliders -->
+        <LinearLayout
+            android:id="@+id/layoutEqBandsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <!-- Band 0 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:id="@+id/tvBandFreq0" android:layout_width="56dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="60 Hz" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <SeekBar android:id="@+id/seekBarBand0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:progressTint="@color/accent_gold" android:thumbTint="@color/accent_gold" />
+                <TextView android:id="@+id/tvBandDb0" android:layout_width="48dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:gravity="end" android:text="0 dB" android:textColor="@color/accent_cyan" android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Band 1 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:id="@+id/tvBandFreq1" android:layout_width="56dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="230 Hz" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <SeekBar android:id="@+id/seekBarBand1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:progressTint="@color/accent_gold" android:thumbTint="@color/accent_gold" />
+                <TextView android:id="@+id/tvBandDb1" android:layout_width="48dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:gravity="end" android:text="0 dB" android:textColor="@color/accent_cyan" android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Band 2 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:id="@+id/tvBandFreq2" android:layout_width="56dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="910 Hz" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <SeekBar android:id="@+id/seekBarBand2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:progressTint="@color/accent_gold" android:thumbTint="@color/accent_gold" />
+                <TextView android:id="@+id/tvBandDb2" android:layout_width="48dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:gravity="end" android:text="0 dB" android:textColor="@color/accent_cyan" android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Band 3 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:id="@+id/tvBandFreq3" android:layout_width="56dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="3.6 kHz" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <SeekBar android:id="@+id/seekBarBand3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:progressTint="@color/accent_gold" android:thumbTint="@color/accent_gold" />
+                <TextView android:id="@+id/tvBandDb3" android:layout_width="48dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:gravity="end" android:text="0 dB" android:textColor="@color/accent_cyan" android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Band 4 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:id="@+id/tvBandFreq4" android:layout_width="56dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="14 kHz" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <SeekBar android:id="@+id/seekBarBand4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:progressTint="@color/accent_gold" android:thumbTint="@color/accent_gold" />
+                <TextView android:id="@+id/tvBandDb4" android:layout_width="48dp" android:layout_height="wrap_content" android:fontFamily="monospace" android:gravity="end" android:text="0 dB" android:textColor="@color/accent_cyan" android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Bass Boost & 3D Virtualizer -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Bass Boost" android:textColor="@color/text_primary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvBassBoostVal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="0%" android:textColor="@color/accent_cyan" android:textSize="12sp" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seekBarBassBoost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progress="0"
+                android:progressTint="@color/accent_cyan"
+                android:thumbTint="@color/accent_cyan" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="3D Virtualizer" android:textColor="@color/text_primary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvVirtualizerVal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="monospace" android:text="0%" android:textColor="@color/accent_cyan" android:textSize="12sp" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seekBarVirtualizer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:max="1000"
+                android:progress="0"
+                android:progressTint="@color/accent_cyan"
+                android:thumbTint="@color/accent_cyan" />
+        </LinearLayout>
+
+        <!-- Apply & Close Button -->
+        <Button
+            android:id="@+id/btnCloseEq"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:text="Apply &amp; Done"
+            android:textColor="@color/bg_obsidian"
+            app:backgroundTint="@color/accent_gold" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

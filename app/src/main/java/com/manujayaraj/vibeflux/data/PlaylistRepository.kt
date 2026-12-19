@@ -2,18 +2,34 @@ package com.manujayaraj.vibeflux.data
 
 import android.content.Context
 import com.manujayaraj.vibeflux.models.MediaFileItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class Playlist(
     val id: String,
     var name: String,
-    val tracks: MutableList<MediaFileItem> = mutableListOf()
+    val tracks: MutableList<MediaFileItem> = mutableListOf(),
+    val isSystem: Boolean = false
 )
 
 class PlaylistRepository(private val context: Context) {
     private val playlistFile = File(context.filesDir, "user_playlists.json")
+
+    suspend fun getAllPlaylistsAsync(): MutableList<Playlist> = withContext(Dispatchers.IO) {
+        getAllPlaylists()
+    }
+
+    suspend fun createPlaylistAsync(name: String): Playlist = withContext(Dispatchers.IO) {
+        createPlaylist(name)
+    }
+
+    suspend fun addTrackToPlaylistAsync(playlistId: String, track: MediaFileItem): Boolean =
+        withContext(Dispatchers.IO) { addTrackToPlaylist(playlistId, track) }
 
     fun getAllPlaylists(): MutableList<Playlist> {
         if (!playlistFile.exists()) return mutableListOf()
@@ -38,7 +54,8 @@ class PlaylistRepository(private val context: Context) {
                             album = tObj.optString("album", "Unknown Album"),
                             genre = tObj.optString("genre", "General"),
                             durationMs = tObj.optLong("durationMs", 0L),
-                            folderPath = tObj.optString("folderPath", "")
+                            folderPath = tObj.optString("folderPath", ""),
+                            dateAddedMs = tObj.optLong("dateAddedMs", 0L)
                         )
                     )
                 }
@@ -135,15 +152,34 @@ class PlaylistRepository(private val context: Context) {
                             put("genre", t.genre)
                             put("durationMs", t.durationMs)
                             put("folderPath", t.folderPath)
+                            put("dateAddedMs", t.dateAddedMs)
                         })
                     }
                     put("tracks", tArray)
                 }
                 jsonArray.put(pObj)
             }
-            playlistFile.writeText(jsonArray.toString())
+            writeAtomic(playlistFile, jsonArray.toString())
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    private fun writeAtomic(target: File, content: String) {
+        val tempFile = File(target.parentFile, "${target.name}.tmp")
+        tempFile.writeText(content)
+        try {
+            Files.move(
+                tempFile.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: Exception) {
+            if (!tempFile.renameTo(target)) {
+                target.writeText(content)
+                tempFile.delete()
+            }
         }
     }
 }

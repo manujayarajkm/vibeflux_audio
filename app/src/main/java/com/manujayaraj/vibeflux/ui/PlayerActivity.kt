@@ -1,38 +1,60 @@
 package com.manujayaraj.vibeflux.ui
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.app.RecoverableSecurityException
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.BounceInterpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.manujayaraj.vibeflux.R
+import com.manujayaraj.vibeflux.data.FavoritesRepository
 import com.manujayaraj.vibeflux.data.PlaylistRepository
 import com.manujayaraj.vibeflux.media.Media3Controller
 import com.manujayaraj.vibeflux.models.MediaFileItem
@@ -42,7 +64,13 @@ import android.view.MotionEvent
 import com.manujayaraj.vibeflux.utils.LyricLine
 import com.manujayaraj.vibeflux.utils.LyricsFetcher
 import com.manujayaraj.vibeflux.utils.LyricsResponse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -59,13 +87,35 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var tvCurrentTime: TextView
     private lateinit var tvTotalDuration: TextView
     private lateinit var waveformSeekBar: WaveformSeekBar
-    private lateinit var fabPlayPause: FloatingActionButton
+    private lateinit var fabPlayPause: ImageButton
     private lateinit var btnFullPrevious: ImageButton
     private lateinit var btnFullNext: ImageButton
     private lateinit var btnShuffle: ImageButton
     private lateinit var btnRepeat: ImageButton
-    private lateinit var btnPlayerMenu: ImageButton
     private lateinit var btnCollapsePlayer: ImageButton
+    private lateinit var tvQualityBadge: TextView
+    private lateinit var vinylDiscContainer: View
+    private lateinit var btnBottomLyrics: TextView
+    private lateinit var btnBottomQueue: TextView
+    private lateinit var btnBottomEq: TextView
+    private lateinit var btnBottomSleep: TextView
+    private lateinit var btnBottomSpeed: TextView
+    private lateinit var btnBottomMore: ImageButton
+    private lateinit var btnFavoriteTrack: ImageButton
+    private var vinylAnimator: ObjectAnimator? = null
+
+    private var pendingDeleteIndex: Int = -1
+    private val deleteRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            onTrackDeletedSuccess(pendingDeleteIndex)
+        } else {
+            playerRootLayout.showGlassMessage("Track deletion cancelled")
+        }
+        pendingDeleteIndex = -1
+    }
+    private var sleepTimerRunnable: Runnable? = null
     private lateinit var hudFeedbackBadge: View
     private lateinit var tvHudIcon: TextView
     private lateinit var tvHudMessage: TextView
@@ -123,6 +173,7 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_player)
 
         playlistRepo = PlaylistRepository(this)
+        FavoritesRepository.init(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -193,10 +244,12 @@ class PlayerActivity : AppCompatActivity() {
     private fun bindViews() {
         playerRootLayout = findViewById(R.id.playerRootLayout)
         cardAlbumArt = findViewById(R.id.cardAlbumArt)
+        vinylDiscContainer = findViewById(R.id.vinylDiscContainer)
         imgFullAlbumArt = findViewById(R.id.imgFullAlbumArt)
         imgBlurredBackground = findViewById(R.id.imgBlurredBackground)
         tvFullTrackTitle = findViewById(R.id.tvFullTrackTitle)
         tvFullTrackArtist = findViewById(R.id.tvFullTrackArtist)
+        tvQualityBadge = findViewById(R.id.tvQualityBadge)
         tvCurrentTime = findViewById(R.id.tvCurrentTime)
         tvTotalDuration = findViewById(R.id.tvTotalDuration)
         waveformSeekBar = findViewById(R.id.waveformSeekBar)
@@ -205,11 +258,24 @@ class PlayerActivity : AppCompatActivity() {
         btnFullNext = findViewById(R.id.btnFullNext)
         btnShuffle = findViewById(R.id.btnShuffle)
         btnRepeat = findViewById(R.id.btnRepeat)
-        btnPlayerMenu = findViewById(R.id.btnPlayerMenu)
         btnCollapsePlayer = findViewById(R.id.btnCollapsePlayer)
+        btnBottomLyrics = findViewById(R.id.btnBottomLyrics)
+        btnBottomQueue = findViewById(R.id.btnBottomQueue)
+        btnBottomEq = findViewById(R.id.btnBottomEq)
+        btnBottomSleep = findViewById(R.id.btnBottomSleep)
+        btnBottomSpeed = findViewById(R.id.btnBottomSpeed)
+        btnBottomMore = findViewById(R.id.btnBottomMore)
+        btnFavoriteTrack = findViewById(R.id.btnFavoriteTrack)
         hudFeedbackBadge = findViewById(R.id.hudFeedbackBadge)
         tvHudIcon = findViewById(R.id.tvHudIcon)
         tvHudMessage = findViewById(R.id.tvHudMessage)
+
+        vinylAnimator = ObjectAnimator.ofFloat(vinylDiscContainer, View.ROTATION, 0f, 360f).apply {
+            duration = 18000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+        }
+        applyObsidianGlassWaveform()
 
         // Bind Lyrics Overlay Views
         layoutLyricsOverlayContainer = findViewById(R.id.layoutLyricsOverlayContainer)
@@ -279,8 +345,47 @@ class PlayerActivity : AppCompatActivity() {
             showFeedbackHud(icon, msg)
         }
 
-        btnPlayerMenu.setOnClickListener {
-            showPlayerOptionsMenu()
+        btnBottomEq.setOnClickListener { showEqualizerDialog() }
+
+        btnBottomLyrics.setOnClickListener {
+            val item = media3Controller.getController()?.currentMediaItem
+            val title = item?.mediaMetadata?.title?.toString() ?: ""
+            val artist = item?.mediaMetadata?.artist?.toString() ?: ""
+            showLyricsOverlay(title, artist)
+        }
+
+        btnBottomQueue.setOnClickListener { showQueueSheet() }
+        btnBottomSleep.setOnClickListener { showSleepTimerDialog() }
+        btnBottomSpeed.setOnClickListener { cyclePlaybackSpeed() }
+        btnBottomMore.setOnClickListener { showBottomOverflowSheet() }
+
+        btnFavoriteTrack.setOnClickListener {
+            val item = media3Controller.getController()?.currentMediaItem ?: return@setOnClickListener
+            val uriString = item.mediaId.ifEmpty { item.requestMetadata.mediaUri?.toString() ?: "" }
+            if (uriString.isEmpty()) return@setOnClickListener
+
+            val isFav = FavoritesRepository.toggleFavorite(this, uriString)
+            updateFavoriteButtonUI(uriString)
+            btnFavoriteTrack.animate().cancel()
+            btnFavoriteTrack.scaleX = 1f
+            btnFavoriteTrack.scaleY = 1f
+            btnFavoriteTrack.animate()
+                .scaleX(1.3f)
+                .scaleY(1.3f)
+                .setDuration(110)
+                .setInterpolator(OvershootInterpolator())
+                .withEndAction {
+                    btnFavoriteTrack.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(110)
+                        .start()
+                }
+                .start()
+            showFeedbackHud(
+                if (isFav) "♥" else "♡",
+                if (isFav) "Added to Favorites" else "Removed from Favorites"
+            )
         }
 
         // Lyrics Overlay Controls
@@ -352,7 +457,7 @@ class PlayerActivity : AppCompatActivity() {
         val userPlaylists = playlistRepo.getAllPlaylists()
         rvPlaylists?.adapter = TrackActionHelper.PlaylistSelectionAdapter(userPlaylists, currentTrack) { pl ->
             val added = playlistRepo.addTrackToPlaylist(pl.id, currentTrack)
-            Toast.makeText(this, if (added) "Added to ${pl.name}" else "Already in ${pl.name}", Toast.LENGTH_SHORT).show()
+            playerRootLayout.showGlassMessage(if (added) "Added to ${pl.name}" else "Already in ${pl.name}")
             bottomSheet.dismiss()
         }
 
@@ -365,12 +470,69 @@ class PlayerActivity : AppCompatActivity() {
         cardCreateNew?.setOnClickListener {
             TrackActionHelper.showCreatePlaylistDialog(this, playlistRepo) { newPl ->
                 playlistRepo.addTrackToPlaylist(newPl.id, currentTrack)
-                Toast.makeText(this, "Added to ${newPl.name}", Toast.LENGTH_SHORT).show()
+                playerRootLayout.showGlassMessage("Added to ${newPl.name}")
                 bottomSheet.dismiss()
             }
         }
 
         bottomSheet.show()
+        bottomSheet.applyGlassSheetSizing()
+    }
+
+    private fun showBottomOverflowSheet() {
+        val controller = media3Controller.getController() ?: return
+        val currentItem = controller.currentMediaItem ?: return
+        val uriString = currentItem.mediaId.ifEmpty { currentItem.requestMetadata.mediaUri?.toString() ?: "" }
+        if (uriString.isEmpty()) return
+        val currentUri = Uri.parse(uriString)
+
+        val trackTitle = currentItem.mediaMetadata.title?.toString() ?: "Current Track"
+        val artist = currentItem.mediaMetadata.artist?.toString() ?: "Unknown Artist"
+        val album = currentItem.mediaMetadata.albumTitle?.toString() ?: "Unknown Album"
+
+        val currentTrack = MediaFileItem(
+            name = trackTitle,
+            uri = currentUri,
+            mimeType = "audio/mpeg",
+            title = trackTitle,
+            artist = artist,
+            album = album,
+            durationMs = controller.duration.coerceAtLeast(0L)
+        )
+
+        val currentIndex = controller.currentMediaItemIndex
+        TrackActionsSheet.show(
+            activity = this,
+            anchorView = playerRootLayout,
+            track = currentTrack,
+            playlistRepo = playlistRepo,
+            deleteRequestLauncher = deleteRequestLauncher,
+            onPendingDeleteUri = { pendingDeleteIndex = currentIndex },
+            onFavoriteToggled = { updateFavoriteButtonUI(uriString) },
+            onCoverUpdated = { updatedUri, savedBitmap ->
+                if (imgFullAlbumArt.tag == updatedUri.toString()) {
+                    imgFullAlbumArt.setImageBitmap(savedBitmap)
+                    imgBlurredBackground.setImageBitmap(savedBitmap)
+                }
+            },
+            onTrackDeleted = { onTrackDeletedSuccess(currentIndex) }
+        )
+    }
+
+    private fun onTrackDeletedSuccess(removedIndex: Int) {
+        val controller = media3Controller.getController()
+        if (controller != null && removedIndex in 0 until controller.mediaItemCount) {
+            controller.removeMediaItem(removedIndex)
+            if (controller.mediaItemCount == 0) {
+                playerRootLayout.showGlassMessage("Track deleted")
+                returnToAudioHome()
+                return
+            }
+            if (!controller.isPlaying) {
+                controller.play()
+            }
+        }
+        playerRootLayout.showGlassMessage("Track deleted")
     }
 
     private fun showLyricsOverlay(title: String, artist: String) {
@@ -604,6 +766,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun setupControllerSync() {
         val controller = media3Controller.getController() ?: return
         controller.currentMediaItem?.let { updateTrackUI(it, controller.isPlaying) }
+        updateQualityBadge(controller.currentTracks)
+        btnBottomSpeed.text = String.format(Locale.US, "%.2gx", controller.playbackParameters.speed)
         updateShuffleButtonUI(controller.shuffleModeEnabled)
         updateRepeatButtonUI(controller.repeatMode)
 
@@ -617,6 +781,10 @@ class PlayerActivity : AppCompatActivity() {
                         fetchAndDisplayLyrics(t, a)
                     }
                 }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                updateQualityBadge(tracks)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -715,6 +883,7 @@ class PlayerActivity : AppCompatActivity() {
         updatePlayPauseButton(isPlaying)
 
         val uriString = mediaItem.mediaId.ifEmpty { mediaItem.requestMetadata.mediaUri?.toString() }
+        updateFavoriteButtonUI(uriString ?: "")
         val trackUri = if (!uriString.isNullOrEmpty()) Uri.parse(uriString) else null
 
         if (trackUri != null) {
@@ -729,34 +898,11 @@ class PlayerActivity : AppCompatActivity() {
                         if (bitmap != null) {
                             imgFullAlbumArt.setImageBitmap(bitmap)
                             imgBlurredBackground.setImageBitmap(bitmap)
-
-                            // Stellio Dynamic Theme: extract palette and morph all colors
-                            val stellio = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                com.manujayaraj.vibeflux.utils.ColorUtils.extractStellioPalette(bitmap)
-                            }
-
-                            // 1. Animate background to dark-vibrant blend
-                            val targetBg = com.manujayaraj.vibeflux.utils.ColorUtils.blendForBackground(stellio.vibrant)
-                            com.manujayaraj.vibeflux.utils.ColorUtils.animateColor(
-                                fromColor = currentStellioBgColor,
-                                toColor = targetBg
-                            ) { color ->
-                                playerRootLayout.setBackgroundColor(color)
-                            }
-                            currentStellioBgColor = targetBg
-
-                            // 2. Morph waveform bars to vibrant gradient
-                            waveformSeekBar.applyStellioColors(stellio.vibrant, stellio.darkVibrant)
-
-                            // 3. Tint FAB with vibrant color
-                            fabPlayPause.backgroundTintList =
-                                android.content.res.ColorStateList.valueOf(stellio.vibrant)
-
                         } else {
                             imgFullAlbumArt.setImageResource(R.drawable.ic_default_album_art)
                             imgBlurredBackground.setImageDrawable(null)
-                            resetToDefaultTheme()
                         }
+                        applyObsidianGlassWaveform()
                         imgFullAlbumArt.animate().alpha(1f).setDuration(200).start()
                     }
                 }
@@ -768,21 +914,230 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun resetToDefaultTheme() {
-        val defaultBg = android.graphics.Color.parseColor("#0D1117")
-        com.manujayaraj.vibeflux.utils.ColorUtils.animateColor(currentStellioBgColor, defaultBg) { color ->
-            playerRootLayout.setBackgroundColor(color)
+    private fun updateFavoriteButtonUI(uriString: String) {
+        val isFav = uriString.isNotEmpty() && FavoritesRepository.isFavorite(this, uriString)
+        if (isFav) {
+            btnFavoriteTrack.setImageResource(R.drawable.ic_favorite)
+            btnFavoriteTrack.setColorFilter(ContextCompat.getColor(this, R.color.accent_gold))
+        } else {
+            btnFavoriteTrack.setImageResource(R.drawable.ic_favorite_border)
+            btnFavoriteTrack.setColorFilter(ContextCompat.getColor(this, R.color.text_primary))
         }
-        currentStellioBgColor = defaultBg
-        waveformSeekBar.resetToDefaultColors()
-        fabPlayPause.backgroundTintList =
-            android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#00E5FF"))
+    }
+
+    private fun resetToDefaultTheme() {
+        applyObsidianGlassWaveform()
+    }
+
+    private fun applyObsidianGlassWaveform() {
+        waveformSeekBar.applyStellioColors(
+            ContextCompat.getColor(this, R.color.accent_gold),
+            ContextCompat.getColor(this, R.color.accent_cyan)
+        )
+    }
+
+    private fun updateQualityBadge(tracks: Tracks) {
+        val audioFormat = tracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            ?.let { group ->
+                (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it) }
+            }
+
+        if (audioFormat == null) {
+            tvQualityBadge.text = "AUDIO • HI-FI"
+            return
+        }
+
+        val mime = audioFormat.sampleMimeType ?: audioFormat.containerMimeType ?: ""
+        val codec = when {
+            mime.contains("flac", ignoreCase = true) -> "FLAC"
+            mime.contains("mpeg", ignoreCase = true) || mime.contains("mp3", ignoreCase = true) -> "MP3"
+            mime.contains("mp4a", ignoreCase = true) || mime.contains("aac", ignoreCase = true) -> "AAC"
+            mime.contains("opus", ignoreCase = true) -> "OPUS"
+            mime.contains("vorbis", ignoreCase = true) -> "OGG"
+            mime.contains("raw", ignoreCase = true) || mime.contains("pcm", ignoreCase = true) -> "WAV"
+            mime.contains("alac", ignoreCase = true) -> "ALAC"
+            mime.contains("eac3", ignoreCase = true) -> "EAC3"
+            mime.contains("ac3", ignoreCase = true) -> "AC3"
+            mime.isNotEmpty() -> mime.substringAfter('/').uppercase(Locale.US)
+            else -> "AUDIO"
+        }
+
+        val sampleRate = audioFormat.sampleRate
+        tvQualityBadge.text = if (sampleRate > 0) {
+            String.format(Locale.US, "%s • %.1fkHz", codec, sampleRate / 1000f)
+        } else {
+            codec
+        }
     }
 
     private fun updatePlayPauseButton(isPlaying: Boolean) {
         fabPlayPause.setImageResource(
             if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
         )
+        vinylAnimator?.let { anim ->
+            if (isPlaying) {
+                if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
+            } else {
+                if (anim.isRunning) anim.pause()
+            }
+        }
+    }
+
+    private fun showEqualizerDialog() {
+        showVibeFluxEqualizerDialog(this)
+    }
+
+    private fun showQueueSheet() {
+        val controller = media3Controller.getController() ?: return
+        val count = controller.mediaItemCount
+        if (count == 0) {
+            showFeedbackHud("🎵", "Queue is empty")
+            return
+        }
+
+        val dialog = BottomSheetDialog(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val padH = (20 * resources.displayMetrics.density).toInt()
+            val padV = (18 * resources.displayMetrics.density).toInt()
+            setPadding(padH, padV, padH, padV)
+        }
+
+        val handle = View(this).apply {
+            setBackgroundResource(R.drawable.bg_quality_pill)
+            val w = (36 * resources.displayMetrics.density).toInt()
+            val h = (4 * resources.displayMetrics.density).toInt()
+            val mb = (14 * resources.displayMetrics.density).toInt()
+            layoutParams = LinearLayout.LayoutParams(w, h).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = mb
+            }
+        }
+        container.addView(handle)
+
+        val header = TextView(this).apply {
+            text = "Up Next ($count)"
+            setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, (12 * resources.displayMetrics.density).toInt())
+        }
+        container.addView(header)
+
+        val currentIndex = controller.currentMediaItemIndex
+        val itemPad = (12 * resources.displayMetrics.density).toInt()
+        val itemMargin = (6 * resources.displayMetrics.density).toInt()
+        val queueItems = (0 until count).map { i ->
+            val item = controller.getMediaItemAt(i)
+            val title = item.mediaMetadata.title?.toString() ?: "Track ${i + 1}"
+            val artist = item.mediaMetadata.artist?.toString() ?: "Unknown Artist"
+            title to artist
+        }
+
+        val queueAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val row = TextView(parent.context).apply {
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(itemPad, itemPad, itemPad, itemPad)
+                    layoutParams = RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT,
+                        RecyclerView.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = itemMargin }
+                }
+                return object : RecyclerView.ViewHolder(row) {}
+            }
+
+            override fun getItemCount(): Int = queueItems.size
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val (title, artist) = queueItems[position]
+                val isActive = position == currentIndex
+                val row = holder.itemView as TextView
+                row.text = "$title  •  $artist"
+                row.setTextColor(
+                    ContextCompat.getColor(
+                        row.context,
+                        if (isActive) R.color.accent_gold else R.color.text_primary
+                    )
+                )
+                row.setBackgroundResource(
+                    if (isActive) R.drawable.bg_glass_card_active else R.drawable.bg_glass_card
+                )
+                row.setOnClickListener {
+                    controller.seekToDefaultPosition(position)
+                    controller.play()
+                    dialog.dismiss()
+                }
+            }
+        }
+
+        val recyclerView = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@PlayerActivity)
+            adapter = queueAdapter
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.55f).toInt()
+            )
+        }
+        container.addView(recyclerView)
+
+        if (currentIndex in 0 until queueAdapter.itemCount) {
+            recyclerView.post {
+                (recyclerView.layoutManager as? LinearLayoutManager)
+                    ?.scrollToPositionWithOffset(currentIndex, recyclerView.height / 3)
+            }
+        }
+
+        dialog.setContentView(container)
+        dialog.show()
+        dialog.applyGlassSheetSizing()
+    }
+
+    private fun showSleepTimerDialog() {
+        val labels = arrayOf("Off", "15 minutes", "30 minutes", "45 minutes", "60 minutes")
+        val minutes = intArrayOf(0, 15, 30, 45, 60)
+
+        val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_VibeFlux_GlassDialog)
+            .setTitle("Sleep Timer")
+            .setItems(labels) { _, which ->
+                sleepTimerRunnable?.let { hudHandler.removeCallbacks(it) }
+                sleepTimerRunnable = null
+                val mins = minutes[which]
+                if (mins == 0) {
+                    btnBottomSleep.text = "Sleep"
+                    showFeedbackHud("⏰", "Sleep timer off")
+                } else {
+                    val runnable = Runnable {
+                        media3Controller.getController()?.pause()
+                        btnBottomSleep.text = "Sleep"
+                        showFeedbackHud("🌙", "Sleep timer paused playback")
+                    }
+                    sleepTimerRunnable = runnable
+                    hudHandler.postDelayed(runnable, mins * 60_000L)
+                    btnBottomSleep.text = "${mins}m"
+                    showFeedbackHud("🌙", "Sleep timer set for $mins min")
+                }
+            }
+            .create()
+        dialog.show()
+        dialog.applyGlassSizing()
+        dialog.findViewById<View>(androidx.appcompat.R.id.parentPanel)
+            ?.setBackgroundResource(R.drawable.bg_glass_dialog)
+    }
+
+    private fun cyclePlaybackSpeed() {
+        val controller = media3Controller.getController() ?: return
+        val speeds = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val current = controller.playbackParameters.speed
+        val nextIdx = (speeds.indexOfFirst { kotlin.math.abs(it - current) < 0.05f } + 1) % speeds.size
+        val nextSpeed = speeds[nextIdx]
+        controller.setPlaybackSpeed(nextSpeed)
+        val label = String.format(Locale.US, "%.2gx", nextSpeed)
+        btnBottomSpeed.text = label
+        showFeedbackHud("⚡", "Speed $label")
     }
 
     private fun showFeedbackHud(icon: String, message: String) {
@@ -837,6 +1192,12 @@ class PlayerActivity : AppCompatActivity() {
             .setDuration(280)
             .setInterpolator(androidx.interpolator.view.animation.FastOutSlowInInterpolator())
             .withEndAction {
+                if (isTaskRoot) {
+                    val homeIntent = Intent(this, AudioHomeActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                    startActivity(homeIntent)
+                }
                 finish()
                 overridePendingTransition(0, 0)
             }
@@ -851,6 +1212,8 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        vinylAnimator?.cancel()
+        sleepTimerRunnable?.let { hudHandler.removeCallbacks(it) }
         progressHandler.removeCallbacks(updateProgressTask)
         media3Controller.release()
     }
@@ -889,15 +1252,15 @@ class PlayerActivity : AppCompatActivity() {
             val isActive = position == activePos
 
             if (isActive) {
-                holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.accent_cyan))
+                holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.accent_gold))
                 holder.tv.textSize = 21f
                 holder.tv.setTypeface(null, android.graphics.Typeface.BOLD)
                 holder.tv.alpha = 1f
             } else {
-                holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.text_tertiary))
+                holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.text_secondary))
                 holder.tv.textSize = 16f
                 holder.tv.setTypeface(null, android.graphics.Typeface.NORMAL)
-                holder.tv.alpha = 0.6f
+                holder.tv.alpha = 0.7f
             }
 
             holder.itemView.setOnClickListener { onLineClick(item) }
@@ -905,4 +1268,180 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun getItemCount(): Int = items.size
     }
+}
+
+internal fun showVibeFluxEqualizerDialog(activity: AppCompatActivity) {
+    val audioPrefs = com.manujayaraj.vibeflux.data.AudioPreferences(activity)
+    val bandInfo = com.manujayaraj.vibeflux.media.VibeFluxMediaService.getEqualizerBandInfo()
+    val dialogView = activity.layoutInflater.inflate(R.layout.dialog_equalizer, null)
+    val dialog = BottomSheetDialog(activity)
+    dialog.setContentView(dialogView)
+
+    val switchEq = dialogView.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.switchEqEnabled)
+    val chipGroup = dialogView.findViewById<com.google.android.material.chip.ChipGroup>(R.id.chipGroupEqPresets)
+    val seekBass = dialogView.findViewById<android.widget.SeekBar>(R.id.seekBarBassBoost)
+    val tvBassVal = dialogView.findViewById<TextView>(R.id.tvBassBoostVal)
+    val seekVirt = dialogView.findViewById<android.widget.SeekBar>(R.id.seekBarVirtualizer)
+    val tvVirtVal = dialogView.findViewById<TextView>(R.id.tvVirtualizerVal)
+    val btnClose = dialogView.findViewById<Button>(R.id.btnCloseEq)
+
+    val bandFreqIds = intArrayOf(R.id.tvBandFreq0, R.id.tvBandFreq1, R.id.tvBandFreq2, R.id.tvBandFreq3, R.id.tvBandFreq4)
+    val bandSeekIds = intArrayOf(R.id.seekBarBand0, R.id.seekBarBand1, R.id.seekBarBand2, R.id.seekBarBand3, R.id.seekBarBand4)
+    val bandDbIds = intArrayOf(R.id.tvBandDb0, R.id.tvBandDb1, R.id.tvBandDb2, R.id.tvBandDb3, R.id.tvBandDb4)
+
+    val minMb = bandInfo.minLevelMb
+    val maxMb = bandInfo.maxLevelMb
+    val rangeMb = (maxMb - minMb).coerceAtLeast(1)
+
+    val presets = mapOf(
+        "Flat" to intArrayOf(0, 0, 0, 0, 0),
+        "Bass" to intArrayOf(600, 400, 0, -100, -100),
+        "Rock" to intArrayOf(450, 200, -150, 300, 500),
+        "Pop" to intArrayOf(-150, 250, 450, 200, -100),
+        "Vocal" to intArrayOf(-200, 0, 450, 350, 100)
+    )
+
+    val presetChipIds = mapOf(
+        "Flat" to R.id.chipPresetFlat,
+        "Bass" to R.id.chipPresetBass,
+        "Rock" to R.id.chipPresetRock,
+        "Pop" to R.id.chipPresetPop,
+        "Vocal" to R.id.chipPresetVocal,
+        "Custom" to R.id.chipPresetCustom
+    )
+
+    var isProgrammaticUpdate = false
+
+    fun formatFreq(hz: Int): String = if (hz >= 1000) {
+        String.format(Locale.US, "%.1fk", hz / 1000f)
+    } else {
+        "${hz}Hz"
+    }
+
+    fun formatDb(mb: Int): String {
+        val db = mb / 100f
+        return if (db > 0f) String.format(Locale.US, "+%.0fdB", db) else String.format(Locale.US, "%.0fdB", db)
+    }
+
+    fun syncBandSlidersFromPrefs() {
+        isProgrammaticUpdate = true
+        for (i in 0 until 5) {
+            val seek = dialogView.findViewById<android.widget.SeekBar>(bandSeekIds[i])
+            val tvDb = dialogView.findViewById<TextView>(bandDbIds[i])
+            val tvFreq = dialogView.findViewById<TextView>(bandFreqIds[i])
+            val freqHz = bandInfo.centerFreqsHz.getOrElse(i) { 1000 }
+            tvFreq.text = formatFreq(freqHz)
+            val levelMb = audioPrefs.getEqBandLevel(i).coerceIn(minMb, maxMb)
+            seek.max = rangeMb
+            seek.progress = levelMb - minMb
+            tvDb.text = formatDb(levelMb)
+        }
+        isProgrammaticUpdate = false
+    }
+
+    switchEq.isChecked = audioPrefs.isEqEnabled
+    switchEq.setOnCheckedChangeListener { _, isChecked ->
+        audioPrefs.isEqEnabled = isChecked
+        com.manujayaraj.vibeflux.media.VibeFluxMediaService.applyAudioEffectsFromPrefs()
+    }
+
+    syncBandSlidersFromPrefs()
+    presetChipIds[audioPrefs.eqPreset]?.let { chipGroup.check(it) }
+
+    chipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+        if (isProgrammaticUpdate || checkedIds.isEmpty()) return@setOnCheckedStateChangeListener
+        val selectedId = checkedIds.first()
+        val presetName = presetChipIds.entries.firstOrNull { it.value == selectedId }?.key ?: return@setOnCheckedStateChangeListener
+        audioPrefs.eqPreset = presetName
+        presets[presetName]?.let { levels ->
+            audioPrefs.setEqBandLevels(levels)
+            syncBandSlidersFromPrefs()
+            com.manujayaraj.vibeflux.media.VibeFluxMediaService.applyAudioEffectsFromPrefs()
+        }
+    }
+
+    for (i in 0 until 5) {
+        val seek = dialogView.findViewById<android.widget.SeekBar>(bandSeekIds[i])
+        val tvDb = dialogView.findViewById<TextView>(bandDbIds[i])
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                val mb = (progress + minMb).coerceIn(minMb, maxMb)
+                tvDb.text = formatDb(mb)
+                if (fromUser && !isProgrammaticUpdate) {
+                    audioPrefs.setEqBandLevel(i, mb)
+                    audioPrefs.eqPreset = "Custom"
+                    isProgrammaticUpdate = true
+                    chipGroup.check(R.id.chipPresetCustom)
+                    isProgrammaticUpdate = false
+                    com.manujayaraj.vibeflux.media.VibeFluxMediaService.applyAudioEffectsFromPrefs()
+                }
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+    }
+
+    seekBass.progress = audioPrefs.bassBoostStrength
+    tvBassVal.text = "${audioPrefs.bassBoostStrength / 10}%"
+    seekBass.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+            tvBassVal.text = "${progress / 10}%"
+            if (fromUser) {
+                audioPrefs.bassBoostStrength = progress
+                com.manujayaraj.vibeflux.media.VibeFluxMediaService.applyAudioEffectsFromPrefs()
+            }
+        }
+        override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+        override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+    })
+
+    seekVirt.progress = audioPrefs.virtualizerStrength
+    tvVirtVal.text = "${audioPrefs.virtualizerStrength / 10}%"
+    seekVirt.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+            tvVirtVal.text = "${progress / 10}%"
+            if (fromUser) {
+                audioPrefs.virtualizerStrength = progress
+                com.manujayaraj.vibeflux.media.VibeFluxMediaService.applyAudioEffectsFromPrefs()
+            }
+        }
+        override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+        override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+    })
+
+    btnClose.setOnClickListener { dialog.dismiss() }
+    dialog.show()
+    dialog.applyGlassSheetSizing()
+}
+
+fun View.showGlassMessage(
+    message: String,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val snackbar = Snackbar.make(this, message, Snackbar.LENGTH_SHORT)
+    if (!actionText.isNullOrEmpty() && onAction != null) {
+        snackbar.setAction(actionText) { onAction() }
+        snackbar.setActionTextColor(0xFFD6B57A.toInt())
+    }
+    snackbar.view.apply {
+        setBackgroundResource(R.drawable.bg_glass_dialog)
+        val lp = layoutParams
+        if (lp is ViewGroup.MarginLayoutParams) {
+            val d = resources.displayMetrics.density
+            val marginH = (16 * d).toInt()
+            val marginBottom = (84 * d).toInt()
+            lp.setMargins(marginH, 0, marginH, marginBottom)
+            layoutParams = lp
+        }
+        findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+        }
+        findViewById<TextView>(com.google.android.material.R.id.snackbar_action)?.apply {
+            setTextColor(0xFFD6B57A.toInt())
+            textSize = 13f
+        }
+    }
+    snackbar.show()
 }

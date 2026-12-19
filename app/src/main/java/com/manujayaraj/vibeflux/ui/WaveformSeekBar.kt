@@ -34,35 +34,17 @@ class WaveformSeekBar @JvmOverloads constructor(
     var onProgressChangeListener: ((progress: Long, fromUser: Boolean) -> Unit)? = null
     var onTrackingTouchListener: ((isTracking: Boolean) -> Unit)? = null
 
-    // Dynamic Stellio colors
-    private var playedColorStart: Int = Color.parseColor("#00E5FF")
-    private var playedColorEnd: Int = Color.parseColor("#7C4DFF")
+    private var playedColorStart: Int = Color.parseColor("#D6B57A")
+    private var playedColorEnd: Int = Color.parseColor("#1ED7E8")
     private var unplayedColor: Int = Color.parseColor("#26FFFFFF")
     private var cursorColor: Int = Color.WHITE
 
-    /** Call this when a new track's palette is available */
-    fun applyStellioColors(vibrant: Int, accent: Int) {
-        playedColorStart = vibrant
-        playedColorEnd = accent
-        cursorColor = vibrant
-        invalidate()
-    }
+    private var barCount = 72
+    private val barWidth = 4.0f
+    private val barGap = 3.5f
+    private val cornerRadius = 2.0f
 
-    /** Reset to default cyan/purple on fallback */
-    fun resetToDefaultColors() {
-        playedColorStart = Color.parseColor("#00E5FF")
-        playedColorEnd = Color.parseColor("#7C4DFF")
-        cursorColor = Color.WHITE
-        invalidate()
-    }
-
-    // Waveform visual configuration
-    private val barCount = 52
-    private val barWidth = 4.5f
-    private val barGap = 4.5f
-    private val cornerRadius = 2.5f
-
-    private val waveFractions = FloatArray(barCount) { i ->
+    private var waveFractions = FloatArray(barCount) { i ->
         val base = (sin(i * 0.28) * 0.38 + 0.55).toFloat()
         val jitter = ((i * 7) % 5) * 0.05f
         (base + jitter).coerceIn(0.2f, 1.0f)
@@ -70,29 +52,84 @@ class WaveformSeekBar @JvmOverloads constructor(
 
     private val playedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#00E5FF")
+        color = playedColorStart
     }
 
     private val unplayedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#26FFFFFF")
+        color = unplayedColor
         style = Paint.Style.FILL
     }
 
     private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = cursorColor
         style = Paint.Style.FILL
     }
 
+    // Reused across frames to avoid allocations in onDraw()
     private val rect = RectF()
+    private var playedGradient: LinearGradient? = null
 
+    /** Call this when a new track's palette or Obsidian Glass colors are applied */
+    fun applyStellioColors(vibrant: Int, accent: Int) {
+        playedColorStart = vibrant
+        playedColorEnd = accent
+        cursorColor = vibrant
+        rebuildGradient()
+        invalidate()
+    }
+
+    /** Reset to default Obsidian Glass gold-to-cyan palette */
+    fun resetToDefaultColors() {
+        playedColorStart = Color.parseColor("#D6B57A")
+        playedColorEnd = Color.parseColor("#1ED7E8")
+        cursorColor = Color.WHITE
+        rebuildGradient()
+        invalidate()
+    }
+
+    /** Instant deterministic placeholder waveform while real peaks decode */
     fun setWaveformSeed(seed: Long) {
         val random = Random(seed)
+        if (waveFractions.size != barCount) {
+            waveFractions = FloatArray(barCount)
+        }
         for (i in 0 until barCount) {
             val base = (sin(i * 0.25 + seed % 10) * 0.35 + 0.55).toFloat()
             val noise = random.nextFloat() * 0.3f
             waveFractions[i] = (base + noise).coerceIn(0.18f, 1.0f)
         }
         invalidate()
+    }
+
+    /** Apply real normalized audio amplitude peaks (0f..1f) */
+    fun setWaveformAmplitudes(peaks: FloatArray) {
+        if (peaks.isEmpty()) return
+        barCount = peaks.size
+        waveFractions = FloatArray(barCount) { i ->
+            peaks[i].coerceIn(0f, 1f).coerceAtLeast(0.14f)
+        }
+        rebuildGradient()
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rebuildGradient()
+    }
+
+    private fun rebuildGradient() {
+        if (width <= 0) return
+        val totalBarSpace = barWidth + barGap
+        val contentWidth = (barCount * totalBarSpace - barGap).coerceAtLeast(1f)
+        val startX = (width - contentWidth) / 2f
+        playedGradient = LinearGradient(
+            startX, 0f, startX + contentWidth, 0f,
+            playedColorStart, playedColorEnd,
+            Shader.TileMode.CLAMP
+        )
+        playedPaint.shader = playedGradient
+        unplayedPaint.color = unplayedColor
+        cursorPaint.color = cursorColor
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -107,16 +144,6 @@ class WaveformSeekBar @JvmOverloads constructor(
         val progressFraction = progress.toFloat() / max.toFloat()
         val currentProgressX = startX + progressFraction * contentWidth
 
-        // Build a gradient shader for played bars
-        val playedGradient = LinearGradient(
-            startX, 0f, startX + contentWidth, 0f,
-            playedColorStart, playedColorEnd,
-            Shader.TileMode.CLAMP
-        )
-        playedPaint.shader = playedGradient
-        unplayedPaint.color = unplayedColor
-        cursorPaint.color = cursorColor
-
         for (i in 0 until barCount) {
             val x = startX + i * totalBarSpace
             val barH = waveFractions[i] * maxBarHeight
@@ -130,9 +157,7 @@ class WaveformSeekBar @JvmOverloads constructor(
                     canvas.drawRoundRect(rect, cornerRadius, cornerRadius, playedPaint)
                 }
                 x < currentProgressX -> {
-                    // Unplayed part
                     canvas.drawRoundRect(rect, cornerRadius, cornerRadius, unplayedPaint)
-                    // Clip to played portion
                     canvas.save()
                     canvas.clipRect(x, top, currentProgressX, bottom)
                     canvas.drawRoundRect(rect, cornerRadius, cornerRadius, playedPaint)
@@ -144,15 +169,14 @@ class WaveformSeekBar @JvmOverloads constructor(
             }
         }
 
-        // Glowing Cursor
         if (progressFraction in 0.0f..1.0f) {
-            val cursorRect = RectF(
-                currentProgressX - 2.5f,
+            rect.set(
+                currentProgressX - 2.2f,
                 centerY - maxBarHeight * 0.6f,
-                currentProgressX + 2.5f,
+                currentProgressX + 2.2f,
                 centerY + maxBarHeight * 0.6f
             )
-            canvas.drawRoundRect(cursorRect, 2.5f, 2.5f, cursorPaint)
+            canvas.drawRoundRect(rect, 2.2f, 2.2f, cursorPaint)
         }
     }
 
